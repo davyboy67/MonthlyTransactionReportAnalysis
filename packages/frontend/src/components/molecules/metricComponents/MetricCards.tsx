@@ -28,7 +28,8 @@ interface MetricCardsProps {
 }
 
 export function MetricCards({ totalIncome, totalExpenses, totalSavings }: MetricCardsProps) {
-  const netPosition = totalIncome - totalSavings - totalExpenses;
+  // Savings is excluded on purpose: money set aside is not a shortfall.
+  const netPosition = totalIncome - totalExpenses;
   const savingsPercent = totalIncome > 0 ? Math.round((totalSavings / totalIncome) * 100) : 0;
   const netPercent = totalIncome > 0 ? Math.round((Math.abs(netPosition) / totalIncome) * 100) : 0;
 
