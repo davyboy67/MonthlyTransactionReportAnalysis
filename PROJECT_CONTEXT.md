@@ -25,7 +25,8 @@ monthly email.
 
 ### Feature set
 
-- CSV statement upload → parse → auto-categorise → persist as a monthly report.
+- CSV transaction history upload (FNB or Standard Bank) → parse → auto-categorise → persist as a
+  monthly report.
 - Dashboard: monthly overview (income/expenses/savings) + per-category breakdown (charts).
 - **Budgets:** per-category monthly targets vs actuals.
 - **Trend analysis:** metrics across recent months.
@@ -93,7 +94,8 @@ packages/backend/src/
   database/
     dataSource.ts               # TypeORM config (synchronize:false, reads root .env)
     migrations/                 # manual SQL: 001_create_report_log, 002_add_user_password,
-                                #   003_add_pay_day, 004_create_reference_tables
+                                #   003_add_pay_day, 004_create_reference_tables,
+                                #   005_standard_bank_fee_patterns
     seeds/demo_data.sql         # demo account (user_id=2) data
 
 packages/frontend/src/
@@ -110,6 +112,7 @@ packages/frontend/src/
 packages/shared/src/
   models/                       # interfaces: IReportAnalysis, ITransaction, IBudget, ...
   services/                     # apiClient, dataAnalysisService, statementExtractionService
+    statementParsers/           #   one parser per bank + the Bank -> parser registry
   utils/                        # format, dateUtils, TransactionInfoHandler
   data/                         # CategoryDefinition type + budget/display helpers
   index.ts                      # public exports
@@ -258,7 +261,8 @@ Mounted under `/api/v1` and `/:stage/api/v1`.
 
 **Protected** (require `Authorization: Bearer`):
 `GET /GetReportForMonth` · `GET /GetTrendAnalysis` · `POST /RetrieveDashboardDetails` ·
-`POST /SaveReportInformation` · `POST /ProcessStatementFile` (multipart CSV) ·
+`POST /SaveReportInformation` · `POST /ProcessStatementFile` (multipart CSV; `bank` is required
+and must be a `Bank` member) ·
 `PUT /UpdateTransactionCategories` · `GET /GetCategories` · `GET /GetBudgetForMonth` ·
 `POST /SaveBudget` · `GET /GetLatestBudget`
 
@@ -293,6 +297,11 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - **`merchant_pattern` is read `ORDER BY LENGTH(pattern) DESC`** — matching is first-hit, and `Uber Eats` only ever beat `Uber` because it sat earlier in the JSON array. A table has no inherent order, so the length sort is what preserves that precedence. Pinned by a test.
 - **`merchant.default_category` is nullable** — FNB is recognised as a merchant but has no category, and that is correct for a bank: the merchant does not determine what the transaction was for. Such merchants resolve a name and then fall through the ladder.
 - **Merchant rules are loaded once at boot**, not per request — they are global and change rarely, so a rule edit needs a restart. Still strictly better than the rebuild-and-redeploy it replaced.
+- **One parser per bank behind a `Record<Bank, BankStatementParser>` registry** — the two exports share nothing but a CSV grid: FNB has a fixed seven-row preamble and one description column, Standard Bank interleaves branch/account/balance rows with the transactions and splits the description over two columns. Branching inside one parser would have meant a conditional per field. A new bank is a new file plus one registry line, and the `Record` key means the enum does not compile until that line exists.
+- **`getStatementData` returns raw rows; header handling moved into the parsers** — how many rows to skip is bank knowledge, and Standard Bank has no fixed count to skip at all (its metadata rows are identified by content, not position).
+- **A row that yields an unparseable date or amount is never carried as NaN, and how it fails depends on how many others did** — a NaN amount would otherwise reach the report totals and be persisted. If *no* row reads, the likely cause is a file uploaded under the wrong bank, and `EmptyStatementError` names the bank that was selected so the user can see the mismatch. If *some* read and some do not, the file is corrupt in a way that would produce a plausible-looking but understated report, so `MalformedStatementError` rejects the upload rather than persisting a short one. Every row reaching that point has already been identified as a movement by the bank's own layout, so there is no third case where dropping is legitimate.
+- **The user picks their bank from a dropdown; the selection alone chooses the parser** — a user can be expected to know which bank a file came from. Detecting the bank from the file's contents was considered and rejected as over-engineering. A wrong selection cannot write a wrong report: each parser recognises only its own rows, so either file read as the other bank yields zero transactions, and the upload fails with an `EmptyStatementError` naming the selected bank. `bank` is required on `/ProcessStatementFile` rather than defaulted, so the API never assumes a choice the caller did not make.
+- **The bank is chosen per upload, not stored on the user** — it is a property of the file, not of the person; one user can hold accounts at both banks.
 - **AI-assisted categorisation was built and then removed** — it was never able to make a successful call (no credits), so its quality was unknown, while it carried batching, a timeout budget, a consent flag, a demo-account block and an SDK dependency. Revisit once the DB-backed rules show how big the remaining gap actually is.
 
 ---
@@ -315,6 +324,11 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
       logout/switch, 401 → login). Builds pass; prod login works after the API Gateway CORS fix.
 - [ ] Active branch for the auth work: `feature/auth-demo-account` (off `main`) — merge when validated.
 - [ ] Consider httpOnly-cookie token storage + short-lived tokens + refresh if this ever grows beyond personal use.
+- [ ] **Migration `005_standard_bank_fee_patterns.sql` is not yet applied to Neon.** Standard Bank
+      names its charges differently to the patterns seeded in `004` (`FEE-ELECTRONIC ACCOUNT
+      PAYMENT`, `FEE: PAYMENT CONFIRM - EMAIL`, `MONTHLY MANAGEMENT FEE`), so until it is applied
+      those rows resolve no merchant and land in Miscellaneous. Rules load once at boot, so the
+      backend needs a restart afterwards.
 - [ ] **Transactions already stored under `Standard Bank -> Income` are still wrong.** The rule
       itself is fixed (migration `004` now seeds `NULL`, like `FNB`, and carries an `UPDATE` for
       databases that already ran the earlier version), but rows written before that keep

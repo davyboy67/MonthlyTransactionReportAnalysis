@@ -1,3 +1,4 @@
+import { Bank } from "../src/models/Bank";
 import { StatementDataObject, StatementExtractionService } from "../src/services/statementExtractionService";
 
 describe("StatementExtractionService (unit)", () => {
@@ -28,72 +29,70 @@ describe("StatementExtractionService (unit)", () => {
   });
 
   describe("getStatementData", () => {
-    it("should skip the first 6 header/metadata rows from a buffer", async () => {
+    it("should return every row, leaving header handling to the bank parser", async () => {
       const lines = [
-        "meta1", "meta2", "meta3", "meta4", "meta5", "meta6",
+        "meta1", "meta2",
         "2026-02-10,-50,ref,Groceries",
-        "2026-02-11,-30,ref,Fuel",
       ].join("\n");
 
       const result = await service.getStatementData({
         fileBuffer: Buffer.from(lines),
       } as StatementDataObject);
 
-      expect(result).toHaveLength(2);
-      expect(result[0][0]).toBe("2026-02-10");
+      expect(result).toHaveLength(3);
+      expect(result[0][0]).toBe("meta1");
+    });
+
+    it("should return an empty list when given neither a path nor a buffer", async () => {
+      const result = await service.getStatementData({} as StatementDataObject);
+
+      expect(result).toEqual([]);
     });
   });
 
   describe("compileTransactionList", () => {
-    const header = ["Date", "Amount", "Balance", "Description"];
+    const fnbRows = (...rows: string[][]): string[][] => [
+      ["meta1"], ["meta2"], ["meta3"], ["meta4"], ["meta5"], ["meta6"],
+      ["Date", "Amount", "Balance", "Description"],
+      ...rows,
+    ];
 
-    it("should parse rows into transactions, skipping the header", async () => {
-      const data = [
-        header,
-        ["2026-02-10", "-50.75", "1000", "Groceries"],
-        ["2026-02-11", "2500", "3500", "Salary"],
-      ];
+    it("should parse FNB rows when FNB is selected", async () => {
+      const result = await service.compileTransactionList(
+        fnbRows(["2026/02/10", "-50.75", "1000", "Groceries"]),
+        Bank.FNB
+      );
 
-      const result = await service.compileTransactionList(data);
-
-      expect(result).toHaveLength(2);
+      expect(result).toHaveLength(1);
       expect(result[0].Description).toBe("Groceries");
       expect(result[0].Amount).toBe(-50.75);
-      expect(result[1].Amount).toBe(2500);
     });
 
-    it("should parse decimal amounts accurately", async () => {
-      const data = [header, ["2026-02-10", "-1234.56", "0", "Big spend"]];
+    it("should parse Standard Bank rows when Standard Bank is selected", async () => {
+      const result = await service.compileTransactionList(
+        [
+          ["", "0", "OPEN", "475.15", "OPEN BALANCE", "", "0", "0"],
+          ["HIST", "20260210", "", "-50.75", "PURCHASE", "Groceries", "1581", "0"],
+        ],
+        Bank.StandardBank
+      );
 
-      const result = await service.compileTransactionList(data);
-
-      expect(result[0].Amount).toBeCloseTo(-1234.56, 2);
+      expect(result).toHaveLength(1);
+      expect(result[0].Description).toBe("PURCHASE Groceries");
+      expect(result[0].Amount).toBe(-50.75);
     });
 
-    it("should derive a short month name from the date", async () => {
-      const data = [header, ["2026-02-10", "-1", "0", "x"]];
-
-      const result = await service.compileTransactionList(data);
-
-      expect(result[0].Month).toBe("Feb");
-    });
-
-    it("should yield NaN for a non-numeric amount (documents parseFloat behaviour)", async () => {
-      const data = [header, ["2026-02-10", "not-a-number", "0", "x"]];
-
-      const result = await service.compileTransactionList(data);
-
-      expect(Number.isNaN(result[0].Amount)).toBe(true);
-    });
-
-    it("should return an empty list for an empty array", async () => {
-      const result = await service.compileTransactionList([]);
+    it("should read nothing from a file that does not match the selected bank", async () => {
+      const result = await service.compileTransactionList(
+        fnbRows(["2026/02/10", "-50.75", "1000", "Groceries"]),
+        Bank.StandardBank
+      );
 
       expect(result).toEqual([]);
     });
 
-    it("should return an empty list when only a header row is present", async () => {
-      const result = await service.compileTransactionList([header]);
+    it("should return an empty list for an empty array", async () => {
+      const result = await service.compileTransactionList([], Bank.FNB);
 
       expect(result).toEqual([]);
     });

@@ -43,6 +43,14 @@
   color: var(--text-primary);
 }
 
+.modal-field select {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
 .modal-note {
   margin: var(--space-4) 0 0;
   font-size: var(--text-xs);

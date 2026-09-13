@@ -40,7 +40,6 @@ describe("dominantMonth", () => {
     Amount: -1,
     Category: "",
     Merchant: "",
-    Month: "",
     Type: TransactionType.Expense,
   });
 

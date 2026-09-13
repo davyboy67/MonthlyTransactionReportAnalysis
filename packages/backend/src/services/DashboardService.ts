@@ -11,6 +11,7 @@ import {
   EmptyStatementError,
   TransactionType,
   CategoryDefinition,
+  Bank,
 } from '@transaction-report/shared';
 
 // Type is derived from category, never carried over: the KPI tiles sum by type while the
@@ -34,7 +35,8 @@ export interface IDashboardService {
     month: number,
     year: number,
     fileBuffer: Buffer,
-    payDays: CyclePayDays
+    payDays: CyclePayDays,
+    bank: Bank
   ): Promise<IReportAnalysis>;
   updateTransactionCategories(
     userId: number,
@@ -127,7 +129,8 @@ export class DashboardService implements IDashboardService {
     month: number,
     year: number,
     fileBuffer: Buffer,
-    payDays: CyclePayDays
+    payDays: CyclePayDays,
+    bank: Bank
   ): Promise<IReportAnalysis> {
     const statementObject: StatementDataObject = {
       filePath: '',
@@ -137,11 +140,11 @@ export class DashboardService implements IDashboardService {
     console.log('csv content extracted');
 
     const transactions: ITransaction[] =
-      await this.statementExtractionService.compileTransactionList(csvData);
+      await this.statementExtractionService.compileTransactionList(csvData, bank);
     console.log('transactions compiled');
 
     if (transactions.length === 0) {
-      throw new EmptyStatementError();
+      throw new EmptyStatementError(bank);
     }
 
     const analysedReportAnalysis = await this.dataAnalysisService.analyseTransactions(
@@ -169,7 +172,6 @@ export class DashboardService implements IDashboardService {
           Amount: t.Amount,
           Category: t.Category,
           Merchant: t.Merchant || '',
-          Month: t.Month,
           Type: t.Type,
         })),
       })),

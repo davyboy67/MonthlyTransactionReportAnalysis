@@ -138,7 +138,6 @@ describe('DashboardRepository', () => {
               Amount: 100,
               Category: 'Food',
               Merchant: 'Test Merchant',
-              Month: '1',
               Type: TransactionType.Expense,
             },
           ],

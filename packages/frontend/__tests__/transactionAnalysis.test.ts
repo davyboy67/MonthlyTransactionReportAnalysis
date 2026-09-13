@@ -7,7 +7,6 @@ const makeTransaction = (overrides: Partial<ITransaction> = {}): ITransaction =>
   Amount: 100,
   Category: "",
   Merchant: "",
-  Month: "7",
   Type: TransactionType.Income,
   ...overrides,
 });

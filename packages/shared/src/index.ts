@@ -2,6 +2,7 @@
 export * from './models/IBudgetCategory';
 export * from './models/IBudget';
 export * from './models/IReportAnalysis';
+export * from './models/Bank';
 export * from './models/IStatement';
 export * from './models/ITransaction';
 
@@ -11,6 +12,8 @@ export * from './services/IstatementExtractionService';
 export * from './services/apiClient';
 export * from './services/dataAnalysisService';
 export * from './services/statementExtractionService';
+export * from './services/statementParsers/bankStatementParser';
+export * from './services/statementParsers/bankParserRegistry';
 
 // Request/Response Models
 export * from './requestResponseModels/errorModels';
