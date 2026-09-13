@@ -32,6 +32,16 @@
             "skipFiles": [
                 "<node_internals>/**"
             ]
+        },
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Debug Frontend",
+            "url": "http://localhost:5173/MonthlyTransactionReportAnalysis/",
+            "webRoot": "${workspaceFolder}",
+            "pathMapping": {
+                "/MonthlyTransactionReportAnalysis/": "${workspaceFolder}/packages/frontend/"
+            }
         }
     ]
 }
