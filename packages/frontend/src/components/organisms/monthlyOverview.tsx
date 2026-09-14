@@ -24,7 +24,8 @@ export function MonthlyOverview({ summary }: Props) {
   ];
 
   const colours = [chart.series.income, chart.series.expenses, chart.series.savings];
-  const net = summary.totalIncome - summary.totalExpenses - summary.totalSavings;
+  // Savings is excluded on purpose: money set aside is not a shortfall.
+  const net = summary.totalIncome - summary.totalExpenses;
   const netPositive = net >= 0;
 
   const summaryText = `Donut chart. Income ${formatZar(summary.totalIncome)}, expenses ${formatZar(

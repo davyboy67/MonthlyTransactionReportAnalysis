@@ -56,7 +56,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileUploaded, accepted
         aria-describedby={hintId}
       />
       <CloudArrowUp className="file-upload-icon" size={32} aria-hidden="true" />
-      <span className="file-upload-title">Upload bank statement (CSV)</span>
+      <span className="file-upload-title">Upload transaction history file (CSV)</span>
       <span className="file-upload-hint" id={hintId}>
         Click to browse or drag and drop
       </span>

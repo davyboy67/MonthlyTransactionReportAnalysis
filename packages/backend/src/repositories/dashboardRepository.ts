@@ -177,7 +177,6 @@ export class DashboardRepository implements IDashboardRepository {
       Amount: Number(t.amount),
       Category: t.category,
       Merchant: t.merchant,
-      Month: (new Date(t.date).getMonth() + 1).toString(),
       Type: TransactionType[t.type as keyof typeof TransactionType],
     }));
 

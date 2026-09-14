@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiClient, formatZar, formatMonthLabel } from '@transaction-report/shared';
-import type { CyclePayDays, IReportAnalysis, UserProfile } from '@transaction-report/shared';
+import type { Bank, CyclePayDays, IReportAnalysis, UserProfile } from '@transaction-report/shared';
 import type { CategoryBreakdownItem, IMonthlySummary } from '../../../types';
 import { CategorySummary } from '../../organisms/categorySummary';
 import { MonthlyOverview } from '../../organisms/monthlyOverview';
@@ -121,7 +121,7 @@ export function Dashboard() {
     }
   };
 
-  const handleConfirmUpload = async (payDays: CyclePayDays) => {
+  const handleConfirmUpload = async (payDays: CyclePayDays, bank: Bank) => {
     const file = pending?.file;
     setPending(null);
     if (!file) return;
@@ -134,7 +134,8 @@ export function Dashboard() {
         file,
         selectedMonth,
         selectedYear,
-        payDays
+        payDays,
+        bank
       );
 
       if (!response?.ReportAnalysis) {
@@ -185,7 +186,7 @@ export function Dashboard() {
           <div className="dashboard__upload">
             <p className="dashboard__upload-title">
               {isOnCurrentMonth
-                ? 'Upload your bank statement to get started'
+                ? 'Upload your transaction history file to get started'
                 : `No report for ${formatMonthLabel(selectedMonth, selectedYear)}`}
             </p>
             <FileUpload onFileUploaded={handleFileSelected} acceptedFileTypes=".csv" />
@@ -231,7 +232,7 @@ export function Dashboard() {
 
         <div className="dashboard__upload">
           <p className="dashboard__upload-title">
-            Overwrite this month&apos;s report with another statement
+            Overwrite this month&apos;s report with another transaction history file
           </p>
           <FileUpload onFileUploaded={handleFileSelected} acceptedFileTypes=".csv" />
           {uploadError && (

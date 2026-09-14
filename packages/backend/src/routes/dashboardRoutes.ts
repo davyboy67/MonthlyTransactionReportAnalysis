@@ -1,6 +1,12 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { EmptyStatementError, NoTransactionsInPeriodError } from '@transaction-report/shared';
+import {
+  Bank,
+  EmptyStatementError,
+  isBank,
+  MalformedStatementError,
+  NoTransactionsInPeriodError,
+} from '@transaction-report/shared';
 import { IDashboardService } from '../services/DashboardService';
 import { DashboardSaveInfoRequest } from '../models/types';
 
@@ -124,17 +130,29 @@ export function createDashboardRouter(dashboardService: IDashboardService): Rout
             .json({ error: 'payDayPrevious and payDayTarget must be between 1 and 31' });
         }
 
+        const bank = req.body?.bank;
+        if (!isBank(bank)) {
+          return res
+            .status(400)
+            .json({ error: `bank must be one of: ${Object.values(Bank).join(', ')}` });
+        }
+
         const reportAnalysis = await dashboardService.processStatementFile(
           req.userId,
           month,
           year,
           req.file.buffer,
-          { previousMonth, targetMonth }
+          { previousMonth, targetMonth },
+          bank
         );
 
         res.json({ ReportAnalysis: reportAnalysis });
       } catch (error) {
-        if (error instanceof NoTransactionsInPeriodError || error instanceof EmptyStatementError) {
+        if (
+          error instanceof NoTransactionsInPeriodError ||
+          error instanceof EmptyStatementError ||
+          error instanceof MalformedStatementError
+        ) {
           return res.status(400).json({ error: error.message });
         }
         console.error('Error processing statement file:', error);

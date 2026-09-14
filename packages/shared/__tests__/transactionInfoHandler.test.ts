@@ -35,7 +35,6 @@ describe("TransactionInfoHandler", () => {
     Amount: -100,
     Category: "",
     Merchant: "",
-    Month: "2",
     Type: TransactionType.Expense,
     ...overrides,
   });

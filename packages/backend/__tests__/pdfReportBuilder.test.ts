@@ -18,7 +18,6 @@ const makeIncomeSummary = (sources: Array<{ merchant: string; amount: number }>)
     Amount: s.amount,
     Category: 'Income',
     Merchant: s.merchant,
-    Month: '7',
     Type: TransactionType.Income,
   })),
 });

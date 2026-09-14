@@ -45,7 +45,8 @@ CROSS JOIN (VALUES
   ('2026-01-22'::date, 'Mr Price Clothing',            1320.00, 'Shopping',       'Mr Price',         'Expense'),
   ('2026-01-25'::date, 'Dis-Chem Pharmacy',             760.50, 'Health',         'Dis-Chem',         'Expense'),
   ('2026-01-28'::date, 'Discovery Insurance',          1980.00, 'Insurance',      'Discovery',        'Expense'),
-  ('2026-01-30'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense')
+  ('2026-01-30'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
+  ('2026-01-26'::date, 'Transfer to Allan Gray',       6000.00, 'Savings',        'Allan Gray',       'Savings')
 ) AS v(date, description, amount, category, merchant, type)
 WHERE r.user_id = 2 AND r.report_date = '2026-01-31';
 
@@ -63,7 +64,8 @@ CROSS JOIN (VALUES
   ('2026-02-20'::date, 'Netflix + Spotify',             448.00, 'Subscriptions',  'Netflix',          'Expense'),
   ('2026-02-24'::date, 'Takealot Order',               2150.00, 'Shopping',       'Takealot',         'Expense'),
   ('2026-02-26'::date, 'Discovery Insurance',          1980.00, 'Insurance',      'Discovery',        'Expense'),
-  ('2026-02-28'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense')
+  ('2026-02-28'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
+  ('2026-02-25'::date, 'Transfer to Allan Gray',       6500.00, 'Savings',        'Allan Gray',       'Savings')
 ) AS v(date, description, amount, category, merchant, type)
 WHERE r.user_id = 2 AND r.report_date = '2026-02-28';
 
@@ -81,7 +83,8 @@ CROSS JOIN (VALUES
   ('2026-03-21'::date, 'Netflix + Spotify',             448.00, 'Subscriptions',  'Netflix',          'Expense'),
   ('2026-03-24'::date, 'Sportsmans Warehouse',         1850.00, 'Shopping',       'Sportsmans WH',    'Expense'),
   ('2026-03-27'::date, 'Discovery Insurance',          1980.00, 'Insurance',      'Discovery',        'Expense'),
-  ('2026-03-30'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense')
+  ('2026-03-30'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
+  ('2026-03-26'::date, 'Transfer to Allan Gray',       7500.00, 'Savings',        'Allan Gray',       'Savings')
 ) AS v(date, description, amount, category, merchant, type)
 WHERE r.user_id = 2 AND r.report_date = '2026-03-31';
 
@@ -99,7 +102,8 @@ CROSS JOIN (VALUES
   ('2026-04-21'::date, 'Netflix + Spotify',             448.00, 'Subscriptions',  'Netflix',          'Expense'),
   ('2026-04-23'::date, 'Mr Price Home',                1240.00, 'Shopping',       'Mr Price',         'Expense'),
   ('2026-04-26'::date, 'Discovery Insurance',          1980.00, 'Insurance',      'Discovery',        'Expense'),
-  ('2026-04-29'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense')
+  ('2026-04-29'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
+  ('2026-04-27'::date, 'Transfer to Allan Gray',       7000.00, 'Savings',        'Allan Gray',       'Savings')
 ) AS v(date, description, amount, category, merchant, type)
 WHERE r.user_id = 2 AND r.report_date = '2026-04-30';
 
@@ -117,19 +121,17 @@ CROSS JOIN (VALUES
   ('2026-05-20'::date, 'Apple Store',                  1499.00, 'Shopping',       'iStore',           'Expense'),
   ('2026-05-23'::date, 'Dis-Chem Pharmacy',             610.25, 'Health',         'Dis-Chem',         'Expense'),
   ('2026-05-27'::date, 'Discovery Insurance',          1980.00, 'Insurance',      'Discovery',        'Expense'),
-  ('2026-05-29'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense')
+  ('2026-05-29'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
+  ('2026-05-26'::date, 'Transfer to Allan Gray',       8000.00, 'Savings',        'Allan Gray',       'Savings')
 ) AS v(date, description, amount, category, merchant, type)
 WHERE r.user_id = 2 AND r.report_date = '2026-05-31';
 
 -- 4. Recompute report totals from the transactions ---------------------------
 UPDATE reportanalysis r SET
   total_income   = COALESCE((SELECT SUM(t.amount) FROM transaction t WHERE t.report_analysis_id = r.id AND t.type = 'Income'), 0),
-  total_expenses = COALESCE((SELECT SUM(t.amount) FROM transaction t WHERE t.report_analysis_id = r.id AND t.type = 'Expense'), 0)
+  total_expenses = COALESCE((SELECT SUM(t.amount) FROM transaction t WHERE t.report_analysis_id = r.id AND t.type = 'Expense'), 0),
+  total_savings  = COALESCE((SELECT SUM(t.amount) FROM transaction t WHERE t.report_analysis_id = r.id AND t.type = 'Savings'), 0)
 WHERE r.user_id = 2;
-
-UPDATE reportanalysis
-SET total_savings = total_income - total_expenses
-WHERE user_id = 2;
 
 -- 5. A budget per month with category targets --------------------------------
 INSERT INTO budget (user_id, budget_month, notes, created_at, updated_at)

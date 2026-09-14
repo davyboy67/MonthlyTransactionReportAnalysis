@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatMonthLabel, formatLongDate, formatMonthName } from '@transaction-report/shared';
+import { BANK_OPTIONS, Bank, formatMonthLabel, formatLongDate, formatMonthName } from '@transaction-report/shared';
 import type { CyclePayDays } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
 
@@ -8,7 +8,7 @@ interface PayDayDialogProps {
   year: number;
   fileName: string;
   initial: CyclePayDays;
-  onConfirm: (payDays: CyclePayDays) => void;
+  onConfirm: (payDays: CyclePayDays, bank: Bank) => void;
   onCancel: () => void;
 }
 
@@ -31,6 +31,7 @@ export function PayDayDialog({
 }: PayDayDialogProps) {
   const [previousMonth, setPreviousMonth] = useState(initial.previousMonth);
   const [targetMonth, setTargetMonth] = useState(initial.targetMonth);
+  const [bank, setBank] = useState<Bank>(Bank.FNB);
 
   const previousDate = new Date(year, month - 2, 1);
   const start = clampToMonth(previousDate.getFullYear(), previousDate.getMonth(), previousMonth);
@@ -42,6 +43,16 @@ export function PayDayDialog({
 
   return (
     <Modal title={`Report for ${formatMonthLabel(month, year)}`} onClose={onCancel}>
+      <label className="modal-field">
+        <span>Bank</span>
+        <select value={bank} onChange={event => setBank(event.target.value as Bank)}>
+          {BANK_OPTIONS.map(option => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="modal-field">
         <span>Pay day in {formatMonthName(previousDate.getMonth() + 1)}</span>
         <input
@@ -82,7 +93,7 @@ export function PayDayDialog({
         <button
           className="tab-primary-btn"
           disabled={!canConfirm}
-          onClick={() => onConfirm({ previousMonth, targetMonth })}
+          onClick={() => onConfirm({ previousMonth, targetMonth }, bank)}
         >
           Upload
         </button>

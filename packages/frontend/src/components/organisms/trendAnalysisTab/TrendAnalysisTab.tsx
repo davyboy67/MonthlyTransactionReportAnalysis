@@ -148,7 +148,7 @@ export function TrendAnalysisTab() {
   if (reports.length === 0) {
     return (
       <div className="trend-tab__empty">
-        <p>No reports yet. Upload a bank statement to get started.</p>
+        <p>No reports yet. Upload a transaction history file to get started.</p>
       </div>
     );
   }

@@ -181,6 +181,7 @@ describe('Dashboard API Routes', () => {
         .field('year', '2024')
         .field('payDayPrevious', '26')
         .field('payDayTarget', '26')
+        .field('bank', 'FNB')
         .attach('file', Buffer.from('col1,col2\nval1,val2'), 'statement.csv');
 
       expect(response.status).toBe(200);
@@ -191,7 +192,8 @@ describe('Dashboard API Routes', () => {
         3,
         2024,
         expect.any(Buffer),
-        { previousMonth: 26, targetMonth: 26 }
+        { previousMonth: 26, targetMonth: 26 },
+        'FNB'
       );
     });
 
@@ -202,6 +204,7 @@ describe('Dashboard API Routes', () => {
         .field('year', '2024')
         .field('payDayPrevious', '32')
         .field('payDayTarget', '26')
+        .field('bank', 'FNB')
         .attach('file', Buffer.from('col1,col2'), 'statement.csv');
 
       expect(response.status).toBe(400);
@@ -224,10 +227,56 @@ describe('Dashboard API Routes', () => {
         .field('year', '2024')
         .field('payDayPrevious', '26')
         .field('payDayTarget', '26')
+        .field('bank', 'FNB')
         .attach('file', Buffer.from('col1,col2'), 'statement.csv');
 
       expect(response.status).toBe(400);
       expect(response.body.error).toMatch(/No transactions between/);
+    });
+
+    it('should pass the selected bank through so the matching parser is used', async () => {
+      mockService.processStatementFile.mockResolvedValue(sampleReport);
+
+      await request(app)
+        .post('/api/v1/ProcessStatementFile')
+        .field('month', '3')
+        .field('year', '2024')
+        .field('payDayPrevious', '26')
+        .field('payDayTarget', '26')
+        .field('bank', 'StandardBank')
+        .attach('file', Buffer.from('HIST,20240301,,-50,PURCHASE,Shop,1581,0'), 'statement.csv');
+
+      expect(mockService.processStatementFile).toHaveBeenCalledWith(
+        USER_ID,
+        3,
+        2024,
+        expect.any(Buffer),
+        { previousMonth: 26, targetMonth: 26 },
+        'StandardBank'
+      );
+    });
+
+    it('should return 400 when the bank is missing or unknown', async () => {
+      const missing = await request(app)
+        .post('/api/v1/ProcessStatementFile')
+        .field('month', '3')
+        .field('year', '2024')
+        .field('payDayPrevious', '26')
+        .field('payDayTarget', '26')
+        .attach('file', Buffer.from('col1,col2'), 'statement.csv');
+
+      const unknown = await request(app)
+        .post('/api/v1/ProcessStatementFile')
+        .field('month', '3')
+        .field('year', '2024')
+        .field('payDayPrevious', '26')
+        .field('payDayTarget', '26')
+        .field('bank', 'Barclays')
+        .attach('file', Buffer.from('col1,col2'), 'statement.csv');
+
+      expect(missing.status).toBe(400);
+      expect(unknown.status).toBe(400);
+      expect(mockService.processStatementFile).not.toHaveBeenCalled();
     });
 
     it('should return 400 when no file is uploaded', async () => {
@@ -244,6 +293,7 @@ describe('Dashboard API Routes', () => {
         .field('year', '2024')
         .field('payDayPrevious', '26')
         .field('payDayTarget', '26')
+        .field('bank', 'FNB')
         .attach('file', Buffer.from('col1,col2'), 'statement.csv');
 
       expect(response.status).toBe(400);
@@ -259,6 +309,7 @@ describe('Dashboard API Routes', () => {
         .field('year', '2024')
         .field('payDayPrevious', '26')
         .field('payDayTarget', '26')
+        .field('bank', 'FNB')
         .attach('file', Buffer.from('bad,data'), 'statement.csv');
 
       expect(response.status).toBe(500);

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { IReportAnalysis, SaveReportAnalysisRequest } from '../models/IReportAnalysis';
 import type { IBudget } from '../models/IBudget';
+import type { Bank } from '../models/Bank';
 import type { CyclePayDays } from './IDataAnalysisService';
 import type { CategoryDefinition } from '../data/categories';
 
@@ -140,13 +141,20 @@ export const apiClient = {
     const response = await api.get('/GetPayDays', { params: { month, year } });
     return response.data;
   },
-  processStatementFile: async (file: File, month: number, year: number, payDays: CyclePayDays) => {
+  processStatementFile: async (
+    file: File,
+    month: number,
+    year: number,
+    payDays: CyclePayDays,
+    bank: Bank
+  ) => {
     try {
       const formData = new FormData();
       formData.append('month', String(month));
       formData.append('year', String(year));
       formData.append('payDayPrevious', String(payDays.previousMonth));
       formData.append('payDayTarget', String(payDays.targetMonth));
+      formData.append('bank', bank);
       formData.append('file', file);
 
       const response = await api.post(`/ProcessStatementFile`, formData, {

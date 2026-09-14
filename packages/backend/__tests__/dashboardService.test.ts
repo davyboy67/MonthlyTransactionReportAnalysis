@@ -2,6 +2,7 @@ import { DashboardService } from '../src/services/DashboardService';
 import { IDashboardRepository } from '../src/repositories/dashboardRepository';
 import {
   IReportAnalysis,
+  Bank,
   IStatementExtractionService,
   IDataAnalysisService,
   TransactionType,
@@ -178,7 +179,6 @@ describe('DashboardService', () => {
           Amount: 50,
           Category: 'Food',
           Merchant: 'Supermarket',
-          Month: '1',
           Type: TransactionType.Expense,
         },
       ];
@@ -202,14 +202,17 @@ describe('DashboardService', () => {
       mockDataAnalysisService.analyseTransactions.mockResolvedValue(mockAnalysed);
       mockRepository.saveDashboardDetails.mockResolvedValue();
 
-      const result = await service.processStatementFile(USER_ID, 1, 2024, Buffer.from('csv content'), PAY_DAYS);
+      const result = await service.processStatementFile(USER_ID, 1, 2024, Buffer.from('csv content'), PAY_DAYS, Bank.FNB);
 
       expect(result.TotalExpenses).toBe(50);
       expect(result.CategorySummaries[0].Transactions[0].Merchant).toBe('Supermarket');
       expect(mockStatementExtractionService.getStatementData).toHaveBeenCalledWith(
         expect.objectContaining({ fileBuffer: expect.any(Buffer) })
       );
-      expect(mockStatementExtractionService.compileTransactionList).toHaveBeenCalledWith(csvData);
+      expect(mockStatementExtractionService.compileTransactionList).toHaveBeenCalledWith(
+        csvData,
+        Bank.FNB
+      );
       expect(mockDataAnalysisService.analyseTransactions).toHaveBeenCalledWith(
         1,
         2024,
@@ -233,7 +236,6 @@ describe('DashboardService', () => {
           Amount: 20,
           Category: 'Misc',
           Merchant: undefined,
-          Month: '1',
           Type: TransactionType.Expense,
         },
       ];
@@ -252,16 +254,37 @@ describe('DashboardService', () => {
       mockDataAnalysisService.analyseTransactions.mockResolvedValue(mockAnalysed);
       mockRepository.saveDashboardDetails.mockResolvedValue();
 
-      const result = await service.processStatementFile(USER_ID, 1, 2024, Buffer.from('x'), PAY_DAYS);
+      const result = await service.processStatementFile(USER_ID, 1, 2024, Buffer.from('x'), PAY_DAYS, Bank.FNB);
 
       expect(result.CategorySummaries[0].Transactions[0].Merchant).toBe('');
+    });
+
+    it('should compile the transaction list with the bank the upload named', async () => {
+      mockStatementExtractionService.getStatementData.mockResolvedValue([['HIST', '20240115']]);
+      mockStatementExtractionService.compileTransactionList.mockResolvedValue([]);
+
+      await expect(
+        service.processStatementFile(
+          USER_ID,
+          1,
+          2024,
+          Buffer.from('x'),
+          PAY_DAYS,
+          Bank.StandardBank
+        )
+      ).rejects.toThrow(EmptyStatementError);
+
+      expect(mockStatementExtractionService.compileTransactionList).toHaveBeenCalledWith(
+        [['HIST', '20240115']],
+        Bank.StandardBank
+      );
     });
 
     it('should propagate errors from the extraction service', async () => {
       mockStatementExtractionService.getStatementData.mockRejectedValue(new Error('Parse failed'));
 
       await expect(
-        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('bad'), PAY_DAYS)
+        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('bad'), PAY_DAYS, Bank.FNB)
       ).rejects.toThrow('Parse failed');
     });
 
@@ -270,11 +293,20 @@ describe('DashboardService', () => {
       mockStatementExtractionService.compileTransactionList.mockResolvedValue([]);
 
       await expect(
-        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('headers only'), PAY_DAYS)
+        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('headers only'), PAY_DAYS, Bank.FNB)
       ).rejects.toThrow(EmptyStatementError);
 
       expect(mockDataAnalysisService.analyseTransactions).not.toHaveBeenCalled();
       expect(mockRepository.saveDashboardDetails).not.toHaveBeenCalled();
+    });
+
+    it('should name the selected bank when a file yields no transactions', async () => {
+      mockStatementExtractionService.getStatementData.mockResolvedValue([['Date', 'Amount']]);
+      mockStatementExtractionService.compileTransactionList.mockResolvedValue([]);
+
+      await expect(
+        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('x'), PAY_DAYS, Bank.StandardBank)
+      ).rejects.toThrow('using the Standard Bank format');
     });
 
     it('should not remember pay days when the upload is rejected', async () => {
@@ -282,7 +314,7 @@ describe('DashboardService', () => {
       mockStatementExtractionService.compileTransactionList.mockResolvedValue([]);
 
       await expect(
-        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('x'), PAY_DAYS)
+        service.processStatementFile(USER_ID, 1, 2024, Buffer.from('x'), PAY_DAYS, Bank.FNB)
       ).rejects.toThrow();
 
       expect(mockRepository.savePayDays).not.toHaveBeenCalled();

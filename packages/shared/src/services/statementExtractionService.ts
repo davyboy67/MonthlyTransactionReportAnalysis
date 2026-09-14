@@ -1,17 +1,15 @@
 import fs from "fs";
 import path from "path";
-import { utils } from "../utils/utils";
+import { Bank } from "../models/Bank";
 import { IStatementExtractionService } from "./IstatementExtractionService";
-import { ITransaction, TransactionType } from "../models/ITransaction";
+import { ITransaction } from "../models/ITransaction";
+import { getBankStatementParser } from "./statementParsers/bankParserRegistry";
 
 
 export type StatementDataObject = {
   filePath: string;
   fileBuffer: Buffer;
 };
-
-// Bank statements carry a fixed block of header/metadata rows before the transaction table.
-const STATEMENT_HEADER_ROWS = 6;
 
 export class StatementExtractionService implements IStatementExtractionService {
 
@@ -48,41 +46,16 @@ export class StatementExtractionService implements IStatementExtractionService {
   }
 
   async getStatementData(object: StatementDataObject): Promise<string[][]> {
-    let csvData: string[][] = [];
     if (object?.filePath) {
-      csvData = await this.extractCsvContents(object.filePath);
-    } else if (object?.fileBuffer) {
-      csvData = await this.extractCsvContents("", object.fileBuffer);
+      return this.extractCsvContents(object.filePath);
     }
-    const filteredData = utils.filterCsvData(csvData, STATEMENT_HEADER_ROWS);
-
-    return filteredData;
+    if (object?.fileBuffer) {
+      return this.extractCsvContents("", object.fileBuffer);
+    }
+    return [];
   }
 
-  async compileTransactionList(data: string[][]): Promise<ITransaction[]> {
-    if (data?.length < 1) {
-      return [];
-    }
-
-    const transactions: ITransaction[] = [];
-
-    data.slice(1).forEach(row => {
-      const date = new Date(row[0]);
-      date.setHours(0, 0, 0, 0);
-      
-      const transaction: ITransaction = {
-        Month: date.toLocaleString('en-US', { month: 'short' }),
-        Date: date,
-        Description: row[3],
-        Amount: parseFloat(row[1]),
-        //we'll derive category and merchant later
-        Category: "",
-        Merchant: "",
-        Type: TransactionType.Expense //default, will be updated later
-      }
-      transactions.push(transaction);
-    })
-
-    return transactions;
+  async compileTransactionList(data: string[][], bank: Bank): Promise<ITransaction[]> {
+    return getBankStatementParser(bank)(data);
   }
 }

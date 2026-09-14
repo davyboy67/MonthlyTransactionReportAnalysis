@@ -31,7 +31,6 @@ describe("DataAnalysisService", () => {
     Amount: -50,
     Category: "",
     Merchant: "",
-    Month: "2",
     Type: TransactionType.Expense,
     ...overrides,
   });
