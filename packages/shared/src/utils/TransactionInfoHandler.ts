@@ -1,6 +1,8 @@
 import { ITransactionInfoHandler, MerchantRules } from "./ITransactionInfoHandler";
 import { ITransaction, TransactionType } from "../models/ITransaction";
 
+const RENT_WORD = /\brent/i;
+
 export class TransactionInfoHandler implements ITransactionInfoHandler {
   private readonly rules: MerchantRules;
   private readonly scanCategories: string[];
@@ -57,10 +59,8 @@ export class TransactionInfoHandler implements ITransactionInfoHandler {
       }
     }
 
-    //2nd fallback check for specific words
-    switch (transaction.Description.toLowerCase()) {
-      case "rent":
-        return "Utilities";
+    if (RENT_WORD.test(transaction.Description)) {
+      return "Utilities";
     }
 
     return "Miscellaneous";

@@ -16,6 +16,7 @@ describe("TransactionInfoHandler", () => {
       { pattern: "allan gray", merchantName: "Allan Gray" },
       { pattern: "checkershyper", merchantName: "Checkers" },
       { pattern: "new uber eats", merchantName: "Uber Eats" },
+      { pattern: "credit", merchantName: "Credit Payments" },
     ],
     defaultCategories: new Map([
       ["Checkers", "Groceries"],
@@ -23,6 +24,7 @@ describe("TransactionInfoHandler", () => {
       ["Allan Gray", "Savings"],
       ["Uber Eats", "Dining Out"],
       ["Uber", "Transport"],
+      ["Credit Payments", "Credit Payments"],
       // FNB deliberately absent: a bank does not determine the category.
     ]),
   };
@@ -66,6 +68,10 @@ describe("TransactionInfoHandler", () => {
       expect(handler.resolveMerchant("UBER EATS SANDTON")).toBe("Uber Eats");
       expect(handler.resolveMerchant("UBER TRIP SANDTON")).toBe("Uber");
     });
+
+    it("should resolve a credit payment ahead of the shorter bank pattern", () => {
+      expect(handler.resolveMerchant("FNB CREDIT CARD PAYMENT")).toBe("Credit Payments");
+    });
   });
 
   describe("resolveCategory", () => {
@@ -105,10 +111,25 @@ describe("TransactionInfoHandler", () => {
       expect(tx.Type).toBe(TransactionType.Savings);
     });
 
-    it("should map a 'rent' description to Utilities via the keyword fallback", () => {
-      const tx = makeTx({ Merchant: "", Description: "rent" });
+    it.each(["rent", "RENTAL", "rental deposit May 2026"])(
+      "should map '%s' to Utilities via the rent fallback",
+      description => {
+        const tx = makeTx({ Merchant: "", Description: description });
 
-      expect(handler.resolveCategory(tx)).toBe("Utilities");
+        expect(handler.resolveCategory(tx)).toBe("Utilities");
+      },
+    );
+
+    it("should not treat 'rent' inside another word as rent", () => {
+      const tx = makeTx({ Merchant: "", Description: "current account transfer" });
+
+      expect(handler.resolveCategory(tx)).toBe("Miscellaneous");
+    });
+
+    it("should keep incoming rental income as Income", () => {
+      const tx = makeTx({ Type: TransactionType.Income, Amount: 8000, Description: "rental income May 2026" });
+
+      expect(handler.resolveCategory(tx)).toBe("Income");
     });
 
     it("should default to Miscellaneous when nothing else resolves", () => {
