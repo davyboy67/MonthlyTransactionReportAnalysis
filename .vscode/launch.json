@@ -37,7 +37,7 @@
             "type": "chrome",
             "request": "launch",
             "name": "Debug Frontend",
-            "url": "http://localhost:5173/MonthlyTransactionReportAnalysis/",
+            "url": "http://localhost:5173/",
             "webRoot": "${workspaceFolder}",
             "pathMapping": {
                 "/MonthlyTransactionReportAnalysis/": "${workspaceFolder}/packages/frontend/"
