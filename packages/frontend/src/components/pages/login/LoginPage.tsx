@@ -1,16 +1,16 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { apiClient } from "@transaction-report/shared";
-import { Surface } from "../../atoms/surface/Surface";
-import "./LoginPage.css";
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { apiClient } from '@transaction-report/shared';
+import { Surface } from '../../atoms/surface/Surface';
+import './LoginPage.css';
 
 interface LoginPageProps {
   onLoggedIn: () => void;
 }
 
 export function LoginPage({ onLoggedIn }: LoginPageProps) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -23,7 +23,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
       await apiClient.login(email, password);
       onLoggedIn();
     } catch {
-      setError("Invalid email or password");
+      setError('Invalid email or password');
     } finally {
       setSubmitting(false);
     }
@@ -45,7 +45,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
               autoCapitalize="none"
               className="login-card__input"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={e => setEmail(e.target.value)}
               autoComplete="username"
               autoFocus
             />
@@ -57,7 +57,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
               type="password"
               className="login-card__input"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={e => setPassword(e.target.value)}
               autoComplete="current-password"
             />
           </label>
@@ -73,13 +73,9 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
             className="tab-primary-btn login-card__submit"
             disabled={submitting || !email || !password}
           >
-            {submitting ? "Signing in…" : "Sign in"}
+            {submitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-
-        <p className="login-card__demo-hint">
-          Demo login: email <strong>admin</strong>, password <strong>admin</strong>
-        </p>
       </Surface>
     </main>
   );
