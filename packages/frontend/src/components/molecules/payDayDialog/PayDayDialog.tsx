@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { BANK_OPTIONS, Bank, formatMonthLabel, formatLongDate, formatMonthName } from '@transaction-report/shared';
+import {
+  BANK_OPTIONS,
+  Bank,
+  formatMonthLabel,
+  formatLongDate,
+  formatMonthName,
+} from '@transaction-report/shared';
 import type { CyclePayDays } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
 
@@ -78,8 +84,6 @@ export function PayDayDialog({
         {canConfirm ? (
           <>
             Covering {formatDay(start)} → {formatDay(end)} from {fileName}
-            <br />
-            Shifts to match the actual pay credit if one landed within 2 days of these dates.
           </>
         ) : (
           'Pay days must be between 1 and 31.'
