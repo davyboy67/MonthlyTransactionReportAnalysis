@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { IUserInviteRepository } from '../repositories/userInviteRepository';
-import { LoginResult, signToken, OWNER_USER_ID } from './AuthService';
+import { LoginResult, signToken, OWNER_USER_ID, UNDELETABLE_USER_IDS } from './AuthService';
 
 export class EmailAlreadyRegisteredError extends Error {
   constructor() {
@@ -142,6 +142,7 @@ export class InviteService implements IInviteService {
         lastName: created.lastName,
         payDay: created.payDay,
         isOwner: created.userId === OWNER_USER_ID,
+        canDeleteAccount: !UNDELETABLE_USER_IDS.includes(created.userId),
       },
     };
   }

@@ -14,12 +14,13 @@ import { MonthNav } from '../../molecules/monthNav/MonthNav';
 import { PayDayDialog } from '../../molecules/payDayDialog/PayDayDialog';
 import { SettingsDialog } from '../../molecules/settingsDialog/SettingsDialog';
 import { InviteDialog } from '../../molecules/inviteDialog/InviteDialog';
+import { DeleteAccountDialog } from '../../molecules/deleteAccountDialog/DeleteAccountDialog';
 import { useMonthSelection } from '../../../hooks/useMonthSelection';
 import { BudgetTab } from '../../organisms/budgetTab/BudgetTab';
 import { TrendAnalysisTab } from '../../organisms/trendAnalysisTab/TrendAnalysisTab';
 import { TransactionsTab } from '../../organisms/transactionsTab/TransactionsTab';
 import { getTopCategories, getIncomeSources } from '../../../utils/transactionAnalysis';
-import { CaretDown, Gear, SignOut, UserPlus } from '@phosphor-icons/react';
+import { CaretDown, Gear, SignOut, Trash, UserPlus } from '@phosphor-icons/react';
 import { ThemeControl } from '../../molecules/themeControl/ThemeControl';
 import { MetricRowSkeleton, ChartSkeleton } from '../../atoms/skeleton/Skeleton';
 import { useReveal } from '../../../hooks/useReveal';
@@ -46,6 +47,7 @@ export function Dashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [pending, setPending] = useState<{ file: File; payDays: CyclePayDays } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // Bumped when a tab mutates the month's transactions, so the report below refetches.
@@ -375,6 +377,17 @@ export function Dashboard() {
                   <SignOut size={15} aria-hidden="true" />
                   Log out
                 </button>
+                {profile?.canDeleteAccount && (
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowDeleteAccount(true);
+                    }}
+                  >
+                    <Trash size={15} aria-hidden="true" />
+                    Delete account
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -406,6 +419,13 @@ export function Dashboard() {
             initial={pending.payDays}
             onConfirm={handleConfirmUpload}
             onCancel={() => setPending(null)}
+          />
+        )}
+
+        {showDeleteAccount && (
+          <DeleteAccountDialog
+            returnFocusTo={accountButtonRef}
+            onClose={() => setShowDeleteAccount(false)}
           />
         )}
 

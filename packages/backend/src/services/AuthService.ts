@@ -2,6 +2,7 @@ import { Repository, DataSource } from 'typeorm';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Users } from '../entities/Users';
+import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
 
 // password hash generation
 // node -e "console.log(require('bcryptjs').hashSync('admin', 10))"
@@ -19,6 +20,7 @@ export interface UserProfile {
   lastName: string;
   payDay: number;
   isOwner: boolean;
+  canDeleteAccount: boolean;
 }
 
 export interface LoginResult {
@@ -33,11 +35,56 @@ export class UserNotFoundError extends Error {
   }
 }
 
+export class AccountDeactivatedError extends Error {
+  // Null when the account was disabled without a deletion request (only possible via manual
+  // SQL): nothing is then scheduled for erasure, so there is no date to show.
+  readonly retentionEndsAt: Date | null;
+
+  constructor(retentionEndsAt: Date | null) {
+    super('This account has been deactivated');
+    this.name = 'AccountDeactivatedError';
+    this.retentionEndsAt = retentionEndsAt;
+  }
+}
+
+export class AccountNotDeletableError extends Error {
+  constructor() {
+    super('This account cannot be deleted');
+    this.name = 'AccountNotDeletableError';
+  }
+}
+
 const TOKEN_EXPIRY = '7d';
 
 // Creating invites is restricted to this user. A single owner is the whole access model, so
 // there is no role column -- see requireOwner middleware.
 export const OWNER_USER_ID = 1;
+
+export const DEMO_USER_ID = 2;
+
+// The owner is referenced NOT NULL by user_invites.created_by and hardcoded in the monthly
+// report trigger; the demo account is a shared public login.
+export const UNDELETABLE_USER_IDS = [OWNER_USER_ID, DEMO_USER_ID];
+
+function retentionEndFor(requestedAt: Date | null): Date | null {
+  if (!requestedAt) {
+    return null;
+  }
+  const end = new Date(requestedAt);
+  end.setDate(end.getDate() + DELETION_RETENTION_DAYS);
+  return end;
+}
+
+function toProfile(user: Users): UserProfile {
+  return {
+    userId: user.user_id,
+    firstName: user.first_name.trim(),
+    lastName: user.last_name.trim(),
+    payDay: user.pay_day,
+    isOwner: user.user_id === OWNER_USER_ID,
+    canDeleteAccount: !UNDELETABLE_USER_IDS.includes(user.user_id),
+  };
+}
 
 export function signToken(userId: number): string {
   const secret = process.env.JWT_SECRET;
@@ -68,15 +115,14 @@ export class AuthService {
       throw new InvalidCredentialsError();
     }
 
+    // Checked after the password, so the endpoint cannot be used to probe which accounts exist.
+    if (!user.is_active) {
+      throw new AccountDeactivatedError(retentionEndFor(user.deletion_requested_at));
+    }
+
     return {
       token: signToken(user.user_id),
-      user: {
-        userId: user.user_id,
-        firstName: user.first_name,
-        lastName: user.last_name,
-        payDay: user.pay_day,
-        isOwner: user.user_id === OWNER_USER_ID,
-      },
+      user: toProfile(user),
     };
   }
 
@@ -89,12 +135,52 @@ export class AuthService {
       throw new UserNotFoundError();
     }
 
+    return toProfile(user);
+  }
+
+  async requestDeletion(userId: number): Promise<void> {
+    if (UNDELETABLE_USER_IDS.includes(userId)) {
+      throw new AccountNotDeletableError();
+    }
+
+    const result = await this.usersRepository.update(
+      { user_id: userId },
+      { is_active: false, deletion_requested_at: new Date() },
+    );
+
+    if (result.affected === 0) {
+      throw new UserNotFoundError();
+    }
+  }
+
+  async reactivate(email: string, password: string): Promise<LoginResult> {
+    const user = await this.usersRepository.findOne({ where: { email } });
+
+    if (!user || !user.password_hash) {
+      throw new InvalidCredentialsError();
+    }
+
+    const matches = await bcrypt.compare(password, user.password_hash);
+    if (!matches) {
+      throw new InvalidCredentialsError();
+    }
+
+    // Otherwise this is a second login route that bypasses the is_active gate.
+    if (!user.deletion_requested_at) {
+      throw new InvalidCredentialsError();
+    }
+
+    await this.usersRepository.update(
+      { user_id: user.user_id },
+      { is_active: true, deletion_requested_at: null },
+    );
+
+    user.is_active = true;
+    user.deletion_requested_at = null;
+
     return {
-      userId: user.user_id,
-      firstName: user.first_name.trim(),
-      lastName: user.last_name.trim(),
-      payDay: user.pay_day,
-      isOwner: user.user_id === OWNER_USER_ID,
+      token: signToken(user.user_id),
+      user: toProfile(user),
     };
   }
 

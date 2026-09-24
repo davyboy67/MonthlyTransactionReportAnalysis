@@ -66,6 +66,7 @@ export interface UserProfile {
   lastName: string;
   payDay: number;
   isOwner: boolean;
+  canDeleteAccount: boolean;
 }
 
 export interface LoginResponse {
@@ -105,6 +106,14 @@ export const apiClient = {
     emitLogout();
   },
   isAuthenticated: (): boolean => authToken != null,
+  requestAccountDeletion: async (): Promise<void> => {
+    await api.delete('/Account');
+  },
+  reactivateAccount: async (email: string, password: string): Promise<LoginResponse> => {
+    const response = await api.post('/ReactivateAccount', { email, password });
+    setToken(response.data.token);
+    return response.data;
+  },
   createInvite: async (
     email: string,
     firstName: string,

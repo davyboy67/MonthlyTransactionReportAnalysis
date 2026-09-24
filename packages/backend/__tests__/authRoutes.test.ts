@@ -2,25 +2,41 @@ import request from 'supertest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { createAuthRouter } from '../src/routes/authRoutes';
+import { AppDataSource } from '../src/database/dataSource';
 import {
+  AccountDeactivatedError,
+  AccountNotDeletableError,
   AuthService,
   InvalidCredentialsError,
   UserNotFoundError,
 } from '../src/services/AuthService';
 
+jest.mock('../src/database/dataSource', () => ({
+  AppDataSource: { query: jest.fn() },
+}));
+
 const TEST_SECRET = 'test-secret';
 
 describe('Auth API Routes', () => {
   let app: express.Application;
-  let mockAuthService: jest.Mocked<Pick<AuthService, 'login' | 'getProfile' | 'updatePayDay'>>;
+  let mockAuthService: jest.Mocked<
+    Pick<AuthService, 'login' | 'getProfile' | 'updatePayDay' | 'requestDeletion' | 'reactivate'>
+  >;
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
   beforeEach(() => {
     process.env.JWT_SECRET = TEST_SECRET;
-    mockAuthService = { login: jest.fn(), getProfile: jest.fn(), updatePayDay: jest.fn() };
+    mockAuthService = {
+      login: jest.fn(),
+      getProfile: jest.fn(),
+      updatePayDay: jest.fn(),
+      requestDeletion: jest.fn(),
+      reactivate: jest.fn(),
+    };
     app = express();
     app.use(express.json());
     app.use('/api/v1', createAuthRouter(mockAuthService as unknown as AuthService));
+    (AppDataSource.query as jest.Mock).mockResolvedValue([{ is_active: true }]);
   });
 
   afterAll(() => {
@@ -31,7 +47,7 @@ describe('Auth API Routes', () => {
     it('should return 200 with the token and user on success', async () => {
       mockAuthService.login.mockResolvedValue({
         token: 'signed.jwt',
-        user: { userId: 2, firstName: 'Demo', lastName: 'User', payDay: 26, isOwner: false },
+        user: { userId: 2, firstName: 'Demo', lastName: 'User', payDay: 26, isOwner: false, canDeleteAccount: false },
       });
 
       const response = await request(app)
@@ -46,6 +62,7 @@ describe('Auth API Routes', () => {
         lastName: 'User',
         payDay: 26,
         isOwner: false,
+        canDeleteAccount: false,
       });
       expect(mockAuthService.login).toHaveBeenCalledWith('admin', 'admin');
     });
@@ -104,6 +121,7 @@ describe('Auth API Routes', () => {
         lastName: 'User',
         payDay: 26,
         isOwner: false,
+        canDeleteAccount: false,
       });
 
       const response = await request(app)
@@ -117,6 +135,7 @@ describe('Auth API Routes', () => {
         lastName: 'User',
         payDay: 26,
         isOwner: false,
+        canDeleteAccount: false,
       });
       expect(mockAuthService.getProfile).toHaveBeenCalledWith(2);
     });
@@ -150,6 +169,7 @@ describe('Auth API Routes', () => {
         lastName: 'User',
         payDay: 20,
         isOwner: false,
+        canDeleteAccount: false,
       });
 
       const response = await request(app)
@@ -170,6 +190,117 @@ describe('Auth API Routes', () => {
 
       expect(response.status).toBe(400);
       expect(mockAuthService.updatePayDay).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /Login (deactivated)', () => {
+    it('should return 403 with the retention end date and a machine-readable code', async () => {
+      const retentionEndsAt = new Date('2026-03-11T00:00:00.000Z');
+      mockAuthService.login.mockRejectedValue(new AccountDeactivatedError(retentionEndsAt));
+
+      const response = await request(app)
+        .post('/api/v1/Login')
+        .send({ email: 'gone@example.com', password: 'pw' });
+
+      expect(response.status).toBe(403);
+      expect(response.body.code).toBe('ACCOUNT_DEACTIVATED');
+      expect(response.body.retentionEndsAt).toBe(retentionEndsAt.toISOString());
+    });
+
+    it('should omit the code and date when no deletion was requested', async () => {
+      mockAuthService.login.mockRejectedValue(new AccountDeactivatedError(null));
+
+      const response = await request(app)
+        .post('/api/v1/Login')
+        .send({ email: 'disabled@example.com', password: 'pw' });
+
+      expect(response.status).toBe(403);
+      expect(response.body.code).toBeUndefined();
+      expect(response.body.retentionEndsAt).toBeUndefined();
+    });
+  });
+
+  describe('POST /ReactivateAccount', () => {
+    it('should return 200 with a token on valid credentials', async () => {
+      mockAuthService.reactivate.mockResolvedValue({
+        token: 'signed.jwt',
+        user: {
+          userId: 5,
+          firstName: 'Bob',
+          lastName: 'Smith',
+          payDay: 26,
+          isOwner: false,
+          canDeleteAccount: true,
+        },
+      });
+
+      const response = await request(app)
+        .post('/api/v1/ReactivateAccount')
+        .send({ email: 'bob@example.com', password: 'pw' });
+
+      expect(response.status).toBe(200);
+      expect(response.body.token).toBe('signed.jwt');
+      expect(mockAuthService.reactivate).toHaveBeenCalledWith('bob@example.com', 'pw');
+    });
+
+    it('should return 400 when the password is missing', async () => {
+      const response = await request(app)
+        .post('/api/v1/ReactivateAccount')
+        .send({ email: 'bob@example.com' });
+
+      expect(response.status).toBe(400);
+      expect(mockAuthService.reactivate).not.toHaveBeenCalled();
+    });
+
+    it('should return 401 on invalid credentials', async () => {
+      mockAuthService.reactivate.mockRejectedValue(new InvalidCredentialsError());
+
+      const response = await request(app)
+        .post('/api/v1/ReactivateAccount')
+        .send({ email: 'bob@example.com', password: 'wrong' });
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('DELETE /Account', () => {
+    const token = () => jwt.sign({ userId: 5 }, TEST_SECRET, { expiresIn: '7d' });
+
+    it('should return 401 without an Authorization header', async () => {
+      const response = await request(app).delete('/api/v1/Account');
+
+      expect(response.status).toBe(401);
+      expect(mockAuthService.requestDeletion).not.toHaveBeenCalled();
+    });
+
+    it('should return 204 and act on the token identity, not a client-supplied id', async () => {
+      const response = await request(app)
+        .delete('/api/v1/Account')
+        .set('Authorization', `Bearer ${token()}`)
+        .send({ userId: 1 });
+
+      expect(response.status).toBe(204);
+      expect(mockAuthService.requestDeletion).toHaveBeenCalledWith(5);
+    });
+
+    it('should return 403 for a protected account', async () => {
+      mockAuthService.requestDeletion.mockRejectedValue(new AccountNotDeletableError());
+
+      const response = await request(app)
+        .delete('/api/v1/Account')
+        .set('Authorization', `Bearer ${token()}`);
+
+      expect(response.status).toBe(403);
+    });
+
+    it('should return 404 when the user no longer exists', async () => {
+      mockAuthService.requestDeletion.mockRejectedValue(new UserNotFoundError());
+
+      const response = await request(app)
+        .delete('/api/v1/Account')
+        .set('Authorization', `Bearer ${token()}`);
+
+      expect(response.status).toBe(404);
     });
   });
 });

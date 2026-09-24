@@ -23,6 +23,12 @@ export class Users {
   @Column({ type: "smallint", default: 26 })
   pay_day!: number;
 
+  @Column({ type: "boolean", default: true })
+  is_active!: boolean;
+
+  @Column({ type: "timestamptz", nullable: true })
+  deletion_requested_at!: Date | null;
+
   @OneToMany(() => ReportAnalysis, (reportAnalysis) => reportAnalysis.user)
   reportAnalyses!: ReportAnalysis[];
 

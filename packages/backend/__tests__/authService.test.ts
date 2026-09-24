@@ -1,6 +1,13 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { AuthService, InvalidCredentialsError, UserNotFoundError } from '../src/services/AuthService';
+import {
+  AccountDeactivatedError,
+  AccountNotDeletableError,
+  AuthService,
+  InvalidCredentialsError,
+  UserNotFoundError,
+} from '../src/services/AuthService';
+import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
 import { Users } from '../src/entities/Users';
 
 jest.mock('bcryptjs');
@@ -11,7 +18,7 @@ const mockedJwt = jwt as jest.Mocked<typeof jwt>;
 
 describe('AuthService', () => {
   let service: AuthService;
-  let mockUsersRepo: { findOne: jest.Mock };
+  let mockUsersRepo: { findOne: jest.Mock; update: jest.Mock };
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
   const sampleUser: Partial<Users> = {
@@ -21,11 +28,13 @@ describe('AuthService', () => {
     email: 'admin',
     password_hash: 'hashed-admin',
     pay_day: 26,
+    is_active: true,
+    deletion_requested_at: null,
   };
 
   beforeEach(() => {
     process.env.JWT_SECRET = 'test-secret';
-    mockUsersRepo = { findOne: jest.fn() };
+    mockUsersRepo = { findOne: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }) };
     const mockDataSource = { getRepository: jest.fn(() => mockUsersRepo) } as any;
     service = new AuthService(mockDataSource);
     jest.clearAllMocks();
@@ -50,6 +59,7 @@ describe('AuthService', () => {
         lastName: 'User',
         payDay: 26,
         isOwner: false,
+        canDeleteAccount: false,
       });
     });
 
@@ -147,6 +157,7 @@ describe('AuthService', () => {
         lastName: 'User',
         payDay: 26,
         isOwner: false,
+        canDeleteAccount: false,
       });
       expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { user_id: 2 } });
     });
@@ -168,6 +179,113 @@ describe('AuthService', () => {
       mockUsersRepo.findOne.mockResolvedValue(null);
 
       await expect(service.getProfile(999)).rejects.toThrow(UserNotFoundError);
+    });
+  });
+
+  describe('login (deactivated account)', () => {
+    const deletionRequestedAt = new Date('2026-01-10T00:00:00.000Z');
+    const deactivated = {
+      ...sampleUser,
+      is_active: false,
+      deletion_requested_at: deletionRequestedAt,
+    };
+
+    it('should reject a deactivated account with the date its retention ends', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(deactivated);
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      const expectedRetentionEnd = new Date(deletionRequestedAt);
+      expectedRetentionEnd.setDate(expectedRetentionEnd.getDate() + DELETION_RETENTION_DAYS);
+
+      await expect(service.login('admin', 'admin')).rejects.toThrow(AccountDeactivatedError);
+      await expect(service.login('admin', 'admin')).rejects.toMatchObject({
+        retentionEndsAt: expectedRetentionEnd,
+      });
+    });
+
+    it('should report no retention end when the account was disabled without a request', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({
+        ...sampleUser,
+        is_active: false,
+        deletion_requested_at: null,
+      });
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await expect(service.login('admin', 'admin')).rejects.toMatchObject({
+        retentionEndsAt: null,
+      });
+    });
+
+    it('should report invalid credentials before it reports deactivation', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(deactivated);
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(service.login('admin', 'wrong')).rejects.toThrow(InvalidCredentialsError);
+    });
+  });
+
+  describe('requestDeletion', () => {
+    it('should deactivate the account and stamp the deletion clock', async () => {
+      await service.requestDeletion(5);
+
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { user_id: 5 },
+        expect.objectContaining({ is_active: false, deletion_requested_at: expect.any(Date) }),
+      );
+    });
+
+    it.each([
+      ['the owner', 1],
+      ['the demo account', 2],
+    ])('should refuse to delete %s', async (_label, userId) => {
+      await expect(service.requestDeletion(userId)).rejects.toThrow(AccountNotDeletableError);
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('should throw when the user does not exist', async () => {
+      mockUsersRepo.update.mockResolvedValue({ affected: 0 });
+
+      await expect(service.requestDeletion(99)).rejects.toThrow(UserNotFoundError);
+    });
+  });
+
+  describe('reactivate', () => {
+    it('should clear both deletion columns and return a token', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({
+        ...sampleUser,
+        is_active: false,
+        deletion_requested_at: new Date(),
+      });
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (mockedJwt.sign as jest.Mock).mockReturnValue('signed.jwt.token');
+
+      const result = await service.reactivate('admin', 'admin');
+
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { user_id: 2 },
+        { is_active: true, deletion_requested_at: null },
+      );
+      expect(result.token).toBe('signed.jwt.token');
+    });
+
+    it('should refuse an account with no pending deletion', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({
+        ...sampleUser,
+        is_active: false,
+        deletion_requested_at: null,
+      });
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await expect(service.reactivate('admin', 'admin')).rejects.toThrow(InvalidCredentialsError);
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('should reject a wrong password without reactivating', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ ...sampleUser, is_active: false });
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(service.reactivate('admin', 'wrong')).rejects.toThrow(InvalidCredentialsError);
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
   });
 });

@@ -161,6 +161,7 @@ describe('InviteService', () => {
         lastName: 'Smith',
         payDay: 26,
         isOwner: false,
+        canDeleteAccount: true,
       });
     });
 

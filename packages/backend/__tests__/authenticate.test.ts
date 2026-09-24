@@ -1,8 +1,13 @@
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 import { authenticate } from '../src/middleware/authenticate';
+import { AppDataSource } from '../src/database/dataSource';
 
 jest.mock('jsonwebtoken');
+jest.mock('../src/database/dataSource', () => ({
+  AppDataSource: { query: jest.fn() },
+}));
+
 const mockedJwt = jwt as jest.Mocked<typeof jwt>;
 
 describe('authenticate middleware', () => {
@@ -21,82 +26,117 @@ describe('authenticate middleware', () => {
     next = jest.fn();
     req = { header: jest.fn() };
     jest.clearAllMocks();
+    (AppDataSource.query as jest.Mock).mockResolvedValue([{ is_active: true }]);
   });
 
   afterAll(() => {
     process.env.JWT_SECRET = ORIGINAL_SECRET;
   });
 
-  it('should set req.userId and call next for a valid token', () => {
+  it('should set req.userId and call next for a valid token', async () => {
     (req.header as jest.Mock).mockReturnValue('Bearer good.token');
     (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(req.userId).toBe(5);
     expect(next).toHaveBeenCalledTimes(1);
     expect(statusMock).not.toHaveBeenCalled();
   });
 
-  it('should verify the token against JWT_SECRET', () => {
+  it('should verify the token against JWT_SECRET', async () => {
     (req.header as jest.Mock).mockReturnValue('Bearer good.token');
     (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(mockedJwt.verify).toHaveBeenCalledWith('good.token', 'test-secret');
   });
 
-  it('should return 500 when JWT_SECRET is not configured', () => {
+  it('should return 500 when JWT_SECRET is not configured', async () => {
     delete process.env.JWT_SECRET;
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(statusMock).toHaveBeenCalledWith(500);
     expect(jsonMock).toHaveBeenCalledWith({ error: 'Server auth misconfigured' });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 401 when the Authorization header is missing', () => {
+  it('should return 401 when the Authorization header is missing', async () => {
     (req.header as jest.Mock).mockReturnValue(undefined);
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(statusMock).toHaveBeenCalledWith(401);
     expect(jsonMock).toHaveBeenCalledWith({ error: 'Authentication required' });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 401 when the header is not a Bearer token', () => {
+  it('should return 401 when the header is not a Bearer token', async () => {
     (req.header as jest.Mock).mockReturnValue('Basic abc123');
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(statusMock).toHaveBeenCalledWith(401);
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 401 when the token payload has a non-numeric userId', () => {
+  it('should return 401 when the token payload has a non-numeric userId', async () => {
     (req.header as jest.Mock).mockReturnValue('Bearer weird.token');
     (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 'not-a-number' });
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(statusMock).toHaveBeenCalledWith(401);
     expect(jsonMock).toHaveBeenCalledWith({ error: 'Invalid token' });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('should return 401 when token verification throws (invalid/expired)', () => {
+  it('should return 401 when token verification throws (invalid/expired)', async () => {
     (req.header as jest.Mock).mockReturnValue('Bearer expired.token');
     (mockedJwt.verify as jest.Mock).mockImplementation(() => {
       throw new Error('jwt expired');
     });
 
-    authenticate(req as Request, res as Response, next);
+    await authenticate(req as Request, res as Response, next);
 
     expect(statusMock).toHaveBeenCalledWith(401);
     expect(jsonMock).toHaveBeenCalledWith({ error: 'Invalid or expired token' });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('should return 401 when the account is no longer active', async () => {
+    (req.header as jest.Mock).mockReturnValue('Bearer good.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
+    (AppDataSource.query as jest.Mock).mockResolvedValue([{ is_active: false }]);
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(statusMock).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+    expect(req.userId).toBeUndefined();
+  });
+
+  it('should return 401 when the account row is gone', async () => {
+    (req.header as jest.Mock).mockReturnValue('Bearer good.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
+    (AppDataSource.query as jest.Mock).mockResolvedValue([]);
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(statusMock).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('should return 500 when the account lookup fails', async () => {
+    (req.header as jest.Mock).mockReturnValue('Bearer good.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
+    (AppDataSource.query as jest.Mock).mockRejectedValue(new Error('connection lost'));
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(statusMock).toHaveBeenCalledWith(500);
     expect(next).not.toHaveBeenCalled();
   });
 });

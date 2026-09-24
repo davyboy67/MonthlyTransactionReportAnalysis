@@ -47,9 +47,7 @@ export class TransactionInfoHandler implements ITransactionInfoHandler {
 
     for (const category of this.scanCategories) {
       if (description.includes(category.toLowerCase())) {
-        console.warn(
-          `Resolved category from description for transaction "${transaction.Description}": ${category}`,
-        );
+        console.warn(`Resolved category from description: ${category}`);
 
         //we want to categorise savings properly
         if (category.toLowerCase() === "savings") {

@@ -2,12 +2,17 @@ import request from 'supertest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { createInviteRouter } from '../src/routes/inviteRoutes';
+import { AppDataSource } from '../src/database/dataSource';
 import {
   IInviteService,
   EmailAlreadyRegisteredError,
   InviteNotFoundError,
   InviteUnusableError,
 } from '../src/services/InviteService';
+
+jest.mock('../src/database/dataSource', () => ({
+  AppDataSource: { query: jest.fn() },
+}));
 
 const TEST_SECRET = 'test-secret';
 
@@ -29,6 +34,7 @@ describe('Invite API Routes', () => {
     app = express();
     app.use(express.json());
     app.use('/api/v1', createInviteRouter(mockInviteService));
+    (AppDataSource.query as jest.Mock).mockResolvedValue([{ is_active: true }]);
   });
 
   afterAll(() => {
@@ -145,7 +151,7 @@ describe('Invite API Routes', () => {
     it('should return 200 with a session token and the new user', async () => {
       mockInviteService.redeemInvite.mockResolvedValue({
         token: 'signed.jwt',
-        user: { userId: 5, firstName: 'Bob', lastName: 'Smith', payDay: 26, isOwner: false },
+        user: { userId: 5, firstName: 'Bob', lastName: 'Smith', payDay: 26, isOwner: false, canDeleteAccount: true },
       });
 
       const response = await request(app)

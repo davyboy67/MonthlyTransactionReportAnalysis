@@ -7,6 +7,7 @@
     "dev": "ts-node-dev --inspect --respawn --transpile-only -r tsconfig-paths/register src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "purge": "ts-node -r tsconfig-paths/register src/scripts/runPurge.ts",
     "clean": "rm -rf dist"
   },
   "keywords": [

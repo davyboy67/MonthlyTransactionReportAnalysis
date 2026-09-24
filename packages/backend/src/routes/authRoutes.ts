@@ -1,5 +1,7 @@
 import { Router, Request, Response } from "express";
 import {
+  AccountDeactivatedError,
+  AccountNotDeletableError,
   AuthService,
   InvalidCredentialsError,
   UserNotFoundError,
@@ -23,11 +25,40 @@ export function createAuthRouter(authService: AuthService): Router {
       if (error instanceof InvalidCredentialsError) {
         return res.status(401).json({ error: error.message });
       }
+      // 403, not 401: the client treats any 401 as a forced logout, which would discard the
+      // reactivation prompt.
+      if (error instanceof AccountDeactivatedError) {
+        return res.status(403).json({
+          error: error.message,
+          ...(error.retentionEndsAt && {
+            code: "ACCOUNT_DEACTIVATED",
+            retentionEndsAt: error.retentionEndsAt.toISOString(),
+          }),
+        });
+      }
       console.error("Login failed:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   });
 
+  // Public: a deactivated account cannot hold a token.
+  router.post("/ReactivateAccount", async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body as { email?: string; password?: string };
+      if (!email || !password) {
+        return res.status(400).json({ error: "email and password are required" });
+      }
+
+      const result = await authService.reactivate(email, password);
+      res.json(result);
+    } catch (error) {
+      if (error instanceof InvalidCredentialsError) {
+        return res.status(401).json({ error: error.message });
+      }
+      console.error("Reactivation failed:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
 
   router.get("/Me", authenticate, async (req: Request, res: Response) => {
     try {
@@ -57,6 +88,22 @@ export function createAuthRouter(authService: AuthService): Router {
         return res.status(404).json({ error: error.message });
       }
       console.error("Failed to update settings:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  router.delete("/Account", authenticate, async (req: Request, res: Response) => {
+    try {
+      await authService.requestDeletion(req.userId);
+      res.status(204).send();
+    } catch (error) {
+      if (error instanceof AccountNotDeletableError) {
+        return res.status(403).json({ error: error.message });
+      }
+      if (error instanceof UserNotFoundError) {
+        return res.status(404).json({ error: error.message });
+      }
+      console.error("Failed to request account deletion:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   });
