@@ -7,7 +7,8 @@ async function getSecret(envKey: string, account: string): Promise<string> {
     const keytar = await import('keytar');
     const all = await keytar.findCredentials(envKey);
     const cred = all.find(c => c.account === account);
-    const value = cred?.password;
+    // Entries saved through the Windows Credential Manager UI are UTF-16, which keytar reads as UTF-8.
+    const value = cred?.password.replace(/\0/g, '');
     if (value) return value;
   } catch (err) {
     console.error('[keytar] error:', err);
