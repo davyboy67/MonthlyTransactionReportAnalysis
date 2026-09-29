@@ -1,0 +1,18 @@
+.settings-dialog__reports {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-hairline);
+}
+
+/* .modal-field input is sized for numeric entry. */
+.modal-field .settings-dialog__checkbox {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.settings-dialog__error {
+  margin-top: var(--space-4);
+}

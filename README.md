@@ -17,8 +17,8 @@ the frontend is a static React/Vite SPA deployed to GitHub Pages.
 - **Trend analysis** — spending trends across recent months.
 - **Transactions tab** — list a month's transactions grouped by category and re-categorise them (bulk save).
 - **PDF reports** — server-generated PDF of a monthly report.
-- **Monthly email** — scheduled email of the monthly report (triggered via a cron endpoint).
-- **Report logging** — every generated report is audited in a `report_log` table.
+- **Report emails** — email yourself any month's report, or opt in to a monthly email of last month's report at the beginning or end of the month (AWS EventBridge).
+- **Report logging** — every emailed report is recorded in a `report_log` table (who it was for and how it was sent; the PDF is not stored).
 - **Authentication** — username/password login (JWT), multi-user data isolation, plus a seeded demo account.
 
 ## Technology stack
@@ -87,7 +87,7 @@ The frontend reads `packages/frontend/.env.production` for `VITE_API_URL` (the d
 Only `VITE_*` vars belong there — **never put `JWT_SECRET` in the frontend.**
 
 > The email feature additionally needs sender credentials (`SENDER_EMAIL`, `SENDER_EMAIL_PASS`)
-> as env vars / OS credentials; optional unless you use the monthly email.
+> as env vars / OS credentials; optional unless you use report emails.
 
 ### Database setup
 The DB runs with TypeORM `synchronize: false`, so schema changes are **manual SQL migrations**:
@@ -155,7 +155,6 @@ Routes are mounted under `/api/v1` (local) and `/:stage/api/v1` (API Gateway sta
 **Public**
 - `GET  /health` — health check
 - `POST /api/v1/Login` — authenticate, returns a JWT
-- `POST /api/v1/TriggerMonthlyReport` — generate + email the monthly report (cron-triggered, owner-pinned)
 
 **Protected** (require `Authorization: Bearer <token>`)
 - `GET  /api/v1/GetReportForMonth?month=&year=` — report for a month
@@ -167,6 +166,8 @@ Routes are mounted under `/api/v1` (local) and `/:stage/api/v1` (API Gateway sta
 - `GET  /api/v1/GetBudgetForMonth?month=&year=` — budget for a month
 - `POST /api/v1/SaveBudget` — create/update a budget
 - `GET  /api/v1/GetLatestBudget` — most recent budget
+- `POST /api/v1/EmailReport` — email the caller their report for a month
+- `GET  /api/v1/ReportConfig` · `PUT /api/v1/ReportConfig` — read / save the monthly report email setting
 
 ## Database schema (key tables)
 
@@ -180,7 +181,9 @@ Routes are mounted under `/api/v1` (local) and `/:stage/api/v1` (API Gateway sta
 
 **budget_category** — `category_id` (PK), `budget_id` (FK), `category_name`, `amount`
 
-**report_log** — `id` (PK), `report_analysis_id` (FK, nullable), `generated_at`, `email_sent`, `email_sent_at`, `pdf_data`
+**report_log** — `id` (PK), `user_id` (FK), `report_analysis_id` (FK, nullable), `source`, `generated_at`, `email_sent`, `email_sent_at`
+
+**report_config** — `user_id` (PK, FK), `auto_send`, `send_period`
 
 ## Development notes
 

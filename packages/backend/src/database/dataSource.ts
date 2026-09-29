@@ -7,6 +7,7 @@ import { Budget } from "../entities/Budget";
 import { BudgetCategory } from "../entities/BudgetCategory";
 import { ReportLog } from "../entities/ReportLog";
 import { UserInvite } from "../entities/UserInvite";
+import { ReportConfig } from "../entities/ReportConfig";
 import dotenv from "dotenv";
 import path from "path";
 
@@ -19,7 +20,7 @@ export const AppDataSource = new DataSource({
   url: process.env.DATABASE_URL,
   synchronize: false,
   logging: false,
-  entities: [Users, ReportAnalysis, Transaction, Budget, BudgetCategory, ReportLog, UserInvite],
+  entities: [Users, ReportAnalysis, Transaction, Budget, BudgetCategory, ReportLog, UserInvite, ReportConfig],
   migrations: [],
   subscribers: [],
   ssl: process.env.DATABASE_URL?.includes("sslmode=require")

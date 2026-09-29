@@ -1,0 +1,7 @@
+[
+  {
+    "Id": "mtra-reports-end-of-month-lambda",
+    "Arn": "arn:aws:lambda:eu-central-1:<ACCOUNT_ID>:function:MonthlyTransactionReportAnalysis",
+    "Input": "{\"task\":\"sendScheduledReports\",\"sendPeriod\":2}"
+  }
+]

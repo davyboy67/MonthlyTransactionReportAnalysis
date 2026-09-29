@@ -10,8 +10,10 @@ import { createDashboardRouter } from './routes/dashboardRoutes';
 import { BudgetRepository } from './repositories/budgetRepository';
 import { BudgetService } from './services/BudgetService';
 import { createBudgetRouter } from './routes/budgetRoutes';
+import { ReportRepository } from './repositories/reportRepository';
 import { ReportEmailService } from './services/ReportEmailService';
-import { createEmailRouter } from './routes/emailRoutes';
+import { ScheduledReportService } from './services/ScheduledReportService';
+import { createReportRouter } from './routes/reportRoutes';
 import { AuthService } from './services/AuthService';
 import { createAuthRouter } from './routes/authRoutes';
 import { UserInviteRepository } from './repositories/userInviteRepository';
@@ -68,8 +70,14 @@ export async function createApp(): Promise<Application> {
   const budgetService = new BudgetService(budgetRepository, referenceDataRepository);
   const budgetRouter = createBudgetRouter(budgetService);
 
-  const reportEmailService = new ReportEmailService(dashboardRepository, budgetRepository);
-  const emailRouter = createEmailRouter(reportEmailService);
+  const reportRepository = new ReportRepository(AppDataSource);
+  const reportEmailService = new ReportEmailService(
+    reportRepository,
+    dashboardRepository,
+    budgetRepository
+  );
+  const scheduledReportService = new ScheduledReportService(reportRepository, reportEmailService);
+  const reportRouter = createReportRouter(reportEmailService, scheduledReportService);
 
   const authService = new AuthService(AppDataSource);
   const authRouter = createAuthRouter(authService);
@@ -79,16 +87,13 @@ export async function createApp(): Promise<Application> {
   const inviteRouter = createInviteRouter(inviteService);
 
   app.use('/api/v1', authRouter);
-  app.use('/api/v1', emailRouter);
   app.use('/api/v1', inviteRouter);
   app.use('/:stage/api/v1', authRouter);
-  app.use('/:stage/api/v1', emailRouter);
   app.use('/:stage/api/v1', inviteRouter);
 
-  app.use('/api/v1', authenticate, dashboardRouter);
-  app.use('/api/v1', authenticate, budgetRouter);
-  app.use('/:stage/api/v1', authenticate, dashboardRouter);
-  app.use('/:stage/api/v1', authenticate, budgetRouter);
+  // One chain per prefix, so authenticate's account lookup runs once per request.
+  app.use('/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter);
+  app.use('/:stage/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter);
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     console.error('Unhandled error:', err);

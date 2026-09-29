@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "purge": "ts-node -r tsconfig-paths/register src/scripts/runPurge.ts",
+    "send-reports": "ts-node --files -r tsconfig-paths/register src/scripts/runScheduledReports.ts",
     "clean": "rm -rf dist"
   },
   "keywords": [

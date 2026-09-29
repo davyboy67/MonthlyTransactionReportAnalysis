@@ -60,6 +60,7 @@ describe('AuthService', () => {
         payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
+        canEmailReports: false,
       });
     });
 
@@ -158,6 +159,7 @@ describe('AuthService', () => {
         payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
+        canEmailReports: false,
       });
       expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { user_id: 2 } });
     });

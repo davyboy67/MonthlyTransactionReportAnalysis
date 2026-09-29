@@ -2,15 +2,11 @@ import { DataSource } from 'typeorm';
 import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
 
 // Explicit order rather than cascades, whose rules for reportanalysis and transaction are not
-// in this repo. report_log must go before reportanalysis: its FK is ON DELETE SET NULL, so the
-// reverse order would orphan the report PDFs instead of erasing them. user_pay_day and
-// user_invites are NO ACTION and would otherwise block deleting the user.
+// in this repo. user_pay_day, user_invites, report_config and report_log are NO ACTION and
+// would otherwise block deleting the user.
 function deleteStatements(userId: number, email: string): Array<[string, unknown[]]> {
   return [
-    [
-      `DELETE FROM report_log WHERE report_analysis_id IN (SELECT id FROM reportanalysis WHERE user_id = $1)`,
-      [userId],
-    ],
+    [`DELETE FROM report_log WHERE user_id = $1`, [userId]],
     [`DELETE FROM "transaction" WHERE user_id = $1`, [userId]],
     [`DELETE FROM reportanalysis WHERE user_id = $1`, [userId]],
     [
@@ -20,6 +16,7 @@ function deleteStatements(userId: number, email: string): Array<[string, unknown
     [`DELETE FROM budget WHERE user_id = $1`, [userId]],
     [`DELETE FROM user_pay_day WHERE user_id = $1`, [userId]],
     [`DELETE FROM user_invites WHERE created_by = $1 OR email = $2`, [userId, email]],
+    [`DELETE FROM report_config WHERE user_id = $1`, [userId]],
     [`DELETE FROM users WHERE user_id = $1`, [userId]],
   ];
 }

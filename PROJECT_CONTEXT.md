@@ -32,8 +32,11 @@ monthly email.
 - **Trend analysis:** metrics across recent months.
 - **Transactions tab:** list a month's transactions grouped by category; re-categorise and bulk-save.
 - **PDF reports:** server-rendered PDF of a monthly report (pdfkit + SVG charts).
-- **Monthly email:** scheduled email of the report (cron-triggered endpoint).
-- **Report logging:** every generated report is audited to a `report_log` table.
+- **Report emails:** a user can email themselves any month's report from the Report Overview tab,
+  and can opt in to a monthly email of last month's report at the beginning or end of each month
+  (two EventBridge rules).
+- **Report logging:** every emailed report is recorded in `report_log` with who it was for and
+  whether the button or the schedule sent it. The PDF itself is not stored.
 - **Auth:** username/password (JWT), per-user data isolation, seeded demo account.
 
 ---
@@ -84,18 +87,22 @@ packages/backend/src/
   lambda.ts                     # Lambda handler
   server.ts                     # local server
   app.ts                        # Express assembly: CORS, routers, middleware order
-  routes/                       # authRoutes, dashboardRoutes, budgetRoutes, emailRoutes
+  routes/                       # authRoutes, dashboardRoutes, budgetRoutes, reportRoutes
   services/                     # AuthService, DashboardService, BudgetService,
-                                #   ReportEmailService, EmailService, PdfReportBuilder, ChartBuilder
-  repositories/                 # dashboardRepository, budgetRepository (TypeORM access)
+                                #   ReportEmailService, ScheduledReportService, EmailService,
+                                #   PdfReportBuilder, ChartBuilder
+  repositories/                 # dashboardRepository, budgetRepository, reportRepository (TypeORM access)
   middleware/authenticate.ts    # JWT gate → sets req.userId
-  entities/                     # Users, ReportAnalysis, Transaction, Budget, BudgetCategory, ReportLog
+  entities/                     # Users, ReportAnalysis, Transaction, Budget, BudgetCategory,
+                                #   ReportLog, ReportConfig
   types/express.d.ts            # augments Express Request with userId
   database/
     dataSource.ts               # TypeORM config (synchronize:false, reads root .env)
     migrations/                 # manual SQL: 001_create_report_log, 002_add_user_password,
                                 #   003_add_pay_day, 004_create_reference_tables,
-                                #   005_standard_bank_fee_patterns
+                                #   005_standard_bank_fee_patterns, 006_add_account_deletion,
+                                #   007_create_report_config, 008_add_report_log_user_and_source,
+                                #   009_remove_report_pdfs
     seeds/demo_data.sql         # demo account (user_id=2) data
 
 packages/frontend/src/
@@ -129,7 +136,8 @@ packages/shared/src/
 | `transaction`      | `id` (PK), `report_analysis_id` (FK), `user_id` (FK), `date`, `description`, `amount`, `category`, `merchant`, `type`                         | `type` ∈ Income/Expense/Savings                                                                |
 | `budget`           | `budget_id` (PK), `user_id` (FK), `budget_month`, `notes`, `created_at`, `updated_at`                                                         | `budget_month` = first of month                                                                |
 | `budget_category`  | `category_id` (PK), `budget_id` (FK), `category_name`, `amount`                                                                               | per-category targets                                                                           |
-| `report_log`       | `id` (PK), `report_analysis_id` (FK, nullable), `generated_at`, `email_sent`, `email_sent_at`, `pdf_data`                                     | audit of report generation; PDF stored as BYTEA                                                |
+| `report_log`       | `id` (PK), `user_id` (FK), `report_analysis_id` (FK, nullable), `source`, `generated_at`, `email_sent`, `email_sent_at`                      | one row per emailed report; no PDF is stored. `source` is a `ReportSource`: 1 = Manual, 2 = Scheduled |
+| `report_config`    | `user_id` (PK, FK), `auto_send`, `send_period`                                                                                                | monthly email opt-in, added in migration 007; no row = off. `send_period` is a `ReportSendPeriod`: 1 = StartOfMonth, 2 = EndOfMonth |
 | `category`         | `name` (PK), `display_name`, `sort_order`                                                                                                     | the app vocabulary; `sort_order` drives the dropdown and default budget rows                   |
 | `merchant`         | `name` (PK), `default_category` (FK → `category`, nullable)                                                                                   | global classification defaults; null means the merchant does not determine the category        |
 | `merchant_pattern` | `pattern` (PK), `merchant_name` (FK → `merchant`)                                                                                             | substring rules; `TransactionInfoHandler` sorts them longest-first                             |
@@ -196,7 +204,7 @@ so concurrent redeems cannot produce two accounts.
   `OVERRIDING SYSTEM VALUE`; bump the sequence with
   `SELECT setval(pg_get_serial_sequence('users','user_id'), (SELECT MAX(user_id) FROM users));`.
 - **Routes mount twice** — `/api/v1` and `/:stage/api/v1`. Protected routes go behind `authenticate`
-  on both; public routes (login, email/cron) on the unguarded mounts.
+  on both; public routes (login, invites, reactivation) on the unguarded mounts.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type { X }` for type-only imports.
 - **`shared` compiles with Node libs (no DOM types)** — reach browser globals (`window`,
   `localStorage`, `CustomEvent`) via the typed `globalScope` shim in `apiClient.ts`, not directly.
@@ -264,6 +272,29 @@ That route authorises the invocation with a resource policy on the Lambda (`add-
 of an execution role; either works, and only one is needed. `npm run backend:purge` runs the same
 service locally against `DATABASE_URL`.
 
+### Scheduled report emails (EventBridge)
+
+`ScheduledReportService` emails last month's report to every active user who has auto-send on for
+the period being run. Two rules, created in the console the same way as the purge rule, invoke the
+Lambda directly:
+
+| Rule                          | Schedule            | Constant input                                     |
+| ----------------------------- | ------------------- | -------------------------------------------------- |
+| `mtra-reports-start-of-month` | `cron(0 6 1 * ? *)` | `{"task":"sendScheduledReports","sendPeriod":1}`   |
+| `mtra-reports-end-of-month`   | `cron(0 6 L * ? *)` | `{"task":"sendScheduledReports","sendPeriod":2}`   |
+
+06:00 UTC is 08:00 SAST. `L` is the last day of the month, whatever its length. `sendPeriod` is the
+`ReportSendPeriod` value, and an event without a valid one throws, so a mistyped input shows up as
+FailedInvocations on the rule. Each send first claims its `report_log` row, inside a transaction that
+locks the user's row, so EventBridge's at-least-once delivery and Lambda's retries cannot send twice;
+a run that dies between claiming and sending leaves that user without that month's email instead.
+A run returns `sent`, `skipped` (no report, or the month already claimed) and `failed` counts.
+
+To recreate them from the CLI, fill `<ACCOUNT_ID>` into `scripts/report-start-of-month-target.json`
+and `scripts/report-end-of-month-target.json`, then run the purge's three commands once per rule with
+its name, schedule and target file. `npm run backend:send-reports -- StartOfMonth` (or `EndOfMonth`)
+runs the same service locally and sends real email.
+
 ---
 
 ## 9. Config & secrets
@@ -283,8 +314,8 @@ service locally against `DATABASE_URL`.
 
 Mounted under `/api/v1` and `/:stage/api/v1`.
 
-**Public:** `GET /health` · `POST /Login` · `POST /TriggerMonthlyReport` (cron, owner-pinned to user 1) ·
-`POST /ValidateInvite` · `POST /RedeemInvite` · `POST /ReactivateAccount`
+**Public:** `GET /health` · `POST /Login` · `POST /ValidateInvite` · `POST /RedeemInvite` ·
+`POST /ReactivateAccount`
 
 `ReactivateAccount` is public because a deactivated user cannot hold a token; the password is the
 gate, exactly as on `/Login`. A deactivated login answers `403` with `code: ACCOUNT_DEACTIVATED`
@@ -299,6 +330,11 @@ and must be a `Bank` member) ·
 
 `DELETE /Account` (protected) requests deletion of the caller's own account — the id comes from
 the token, never the body.
+
+Report emails (protected, and `403` for the demo account, whose email is `admin`):
+`POST /EmailReport` emails the caller the report for `{ month, year }`, answering `404` when that
+month has no report and `429` after five manual sends in 24 hours.
+`GET /ReportConfig` and `PUT /ReportConfig` read and save `{ autoSend, sendPeriod }`.
 
 **Owner-only** (`authenticate` + `requireOwner`): `POST /CreateInvite`
 
@@ -325,7 +361,7 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - **Logout via `window` CustomEvent** — `apiClient` lives in framework-agnostic `shared`, so it can't touch React state directly; the event bus decouples them. (Callback-registration or a state store are the common alternatives if this grows.)
 - **CORS handled at API Gateway (HTTP API)** — one place, applies to all routes, auto-answers OPTIONS preflight; must allow the `authorization` header.
 - **CORS origin left permissive** — the gate is the token, not the origin.
-- **`report_log` links to `reportanalysis` (not users directly)** with `ON DELETE SET NULL` — user is derivable; preserves audit history if the source report is deleted. PDF stored as BYTEA.
+- **`report_log` carries `user_id`, not just `report_analysis_id`** — the user was meant to be derivable through the report, but that FK is `ON DELETE SET NULL`, so a row whose report was deleted could no longer be attributed or purged. Row 5 was already in that state when migration 008 backfilled it.
 - **Atomic-design frontend + centralised `tab-shared.css`** — reduce per-feature CSS duplication; new tabs reuse the shell classes.
 - **Classification reference data lives in the database, not JSON** (`category`, `merchant`, `merchant_pattern`) — merchant rules have to grow as users arrive, and a bundled JSON file meant a rebuild and redeploy to add one row. Global by design: these are the app's best-effort defaults, and a user corrects what they disagree with in the transactions tab.
 - **`merchant_pattern` is read `ORDER BY LENGTH(pattern) DESC`** — matching is first-hit, and `Uber Eats` only ever beat `Uber` because it sat earlier in the JSON array. A table has no inherent order, so the length sort is what preserves that precedence. Pinned by a test.
@@ -338,15 +374,26 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - **The bank is chosen per upload, not stored on the user** — it is a property of the file, not of the person; one user can hold accounts at both banks.
 - **Account deletion deactivates immediately and erases after 60 days** — POPIA s.24 needs a deletion route and s.14(4) needs the erasure to actually happen. Deactivating on request is what lets the 60 days be characterised as dormant storage rather than continued processing; the window itself is only defensible because the user can cancel it by signing in, which is the lawful purpose (account recovery) that justifies holding the data at all. The dialog copy is the disclosure until a privacy policy exists — if the two ever disagree, the policy is the promise and the code is the breach.
 - **The purge is a scheduled sweep over `deletion_requested_at`, not a schedule created per request** — a one-off EventBridge schedule per deletion splits the state across Postgres and AWS with no transaction spanning them, so a failed `DeleteSchedule` on reactivation would erase the data of a user who had successfully cancelled. It would also need `iam:PassRole` on an internet-facing Lambda. The sweep makes the `users` row the single source of truth, is idempotent, and is self-healing: a failed night is caught the next night, so a run can be late but never missed. It can only ever delete *late*, never early.
-- **EventBridge invokes the Lambda directly rather than a GitHub Actions cron hitting a route** — the cron pattern `monthly-report.yml` uses can only reach the app over HTTP, which would mean a public, internet-reachable endpoint whose job is to permanently delete user data. EventBridge invocation means no such endpoint exists. Secondary: GitHub disables scheduled workflows after 60 days of repository inactivity, which would stop the purge silently. Cost accepted: the rule lives only in the AWS account, so the CLI commands are recorded in §8.
-- **The purge issues explicit ordered `DELETE`s instead of relying on cascades** — `report_log → reportanalysis` is `ON DELETE SET NULL`, so deleting reports first preserves the report PDF (first name, income, expenses, savings, named income sources) as an unattributable orphan. The `ON DELETE` behaviour of `reportanalysis.user_id` and `transaction.user_id` is declared nowhere in this repo, and `user_pay_day` / `user_invites` are `NO ACTION` and would block the final delete. Explicit order does not depend on what the live schema happens to say; a test pins `report_log` before `reportanalysis`.
-- **`UNDELETABLE_USER_IDS` is one array, not two checks** — the owner is referenced `NOT NULL` by `user_invites.created_by` and hardcoded in the monthly report trigger; the demo account is a shared public login anyone could destroy. The route guard and the `canDeleteAccount` profile flag read the same list so they cannot drift apart, and the flag is computed server-side so the frontend never re-derives the rule.
+- **EventBridge invokes the Lambda directly rather than a GitHub Actions cron hitting a route** — the cron pattern the old `monthly-report.yml` used can only reach the app over HTTP, which would mean a public, internet-reachable endpoint whose job is to permanently delete user data. EventBridge invocation means no such endpoint exists. Secondary: GitHub disables scheduled workflows after 60 days of repository inactivity, which would stop the purge silently. Cost accepted: the rule lives only in the AWS account, so the CLI commands are recorded in §8.
+- **The purge issues explicit ordered `DELETE`s instead of relying on cascades** — the `ON DELETE` behaviour of `reportanalysis.user_id` and `transaction.user_id` is declared nowhere in this repo, and `user_pay_day`, `user_invites`, `report_config` and `report_log` are `NO ACTION` and would block the final delete. Explicit order does not depend on what the live schema happens to say. `report_log` is deleted by `user_id`, which also reaches rows whose report is already gone.
+- **`UNDELETABLE_USER_IDS` is one array, not two checks** — the owner is referenced `NOT NULL` by `user_invites.created_by`; the demo account is a shared public login anyone could destroy. The route guard and the `canDeleteAccount` profile flag read the same list so they cannot drift apart, and the flag is computed server-side so the frontend never re-derives the rule.
 - **`authenticate` reads `users.is_active` on every request, so the middleware is no longer pure JWT verification** — a token lives 7 days, so signature-only auth left a deactivated user's other devices fully privileged until it expired, writing rows the purge would later erase. That also broke the POPIA argument the feature rests on: 60 days is defensible as *dormant storage*, not as continued processing. The cost is one indexed primary-key lookup per authenticated request, on requests that already hit Postgres. A DB failure returns 500, never 401 — a blip must not sign everyone out.
 - **The purge re-checks `deletion_requested_at` under `FOR UPDATE` inside each transaction** — the expired set is read once outside any transaction, so without the re-read a reactivation landing between the SELECT and that user's DELETE would be overwritten and a user who successfully cancelled would still be erased. This is the same dual-write race the per-request-schedule design was rejected for; the sweep is only immune to it because of this guard.
 - **`reactivate` requires a pending deletion, not merely a matching password** — without that check the route is a second unauthenticated login endpoint that skips the `is_active` gate and re-enables any disabled row, and it writes to `users` on every call including failed guesses.
 - **A deactivated account with no `deletion_requested_at` gets no deletion date** — the earlier `?? new Date()` fallback advertised an erasure at today + 60 days that slid forward on every retry and that the purge would never perform, since it only selects rows with a non-null timestamp. `AccountDeactivatedError.retentionEndsAt` is nullable and the route omits `code`/`retentionEndsAt` when it is null, so the frontend shows the message without offering reactivation.
 - **`DELETION_RETENTION_DAYS` lives in `shared`, not the backend** — the delete dialog states the number as the user's only disclosure of the retention window until a privacy policy exists, so a hardcoded "60 days" in that copy would be a disclosure defect the moment the constant moved. Purge, login date and dialog copy now read one source.
 - **The deactivated-account check runs after `bcrypt.compare`, not before** — checking first would make `/Login` an oracle for which email addresses have accounts.
+- **The report send period is an enum stored as its number** — `ReportSendPeriod` (1 = StartOfMonth, 2 = EndOfMonth) lives in `shared` because the backend validates it, the Settings dropdown renders it and the EventBridge event carries it. The column is a `SMALLINT` with a `CHECK`, and the code maps the number to its meaning; `report_log.source` follows the same rule. Values are explicit and start at 1, so reordering members cannot change what a stored number means. The two options are written out as a list and `isReportSendPeriod` checks against it, rather than reading the numeric enum with `Object.values`, which also returns its member names.
+- **Two monthly EventBridge rules, not a daily sweep like the purge** — reports only go out on the 1st and the last day, and EventBridge's `L` resolves the last day for any month length, so the code has no calendar logic. A daily rule would wake the function about 28 times a month for nothing; the purge is daily because it needs day-level timing. One schedule per user was rejected for the same reason as for the purge: state split across Postgres and AWS with no transaction spanning both.
+- **Both send periods email last month's report** — a month's report is not complete until that month's pay day has passed, so emailing the month that is ending would fail for anyone paid in its last days. "End of the month" instead gives the user the whole month to upload last month's statement.
+- **A scheduled send runs once and is not retried** — if last month's report is missing on the day, that month's email is skipped and the user can send it with the button.
+- **Every report email claims its `report_log` row before sending, under a lock on the user's row** — a check of `report_log` that only gets its row after the 4–8 s send lets simultaneous button clicks all pass the daily cap, and lets a duplicate EventBridge delivery or a timeout after the send email someone twice. Writing the row first isn't enough on its own, because requests arriving together all run their check before any has inserted; `SELECT … FOR UPDATE` on the user's row makes them take turns, the same guard the purge uses. The row starts `email_sent = false` and is marked sent afterwards, so a failed insert means no email rather than an unrecorded one. The cost: a run that dies between claiming and sending leaves that user without that month's email. The SQL lives in `reportRepository`, per the route → service → repository layering.
+- **No report PDF is stored** — nothing ever read `report_log.pdf_data`; the PDF is reproducible from data already in Postgres; and measured Lambda peaks (138–141 MB of 256 MB) were the same whether or not a PDF was built, so storing it bought nothing and kept the most sensitive artefact in the system. Migration 009 clears the column before dropping it, because a dropped column's values stay in rows that are never rewritten. Clearing only marks the old rows dead, so `VACUUM report_log` (Postgres's command for physically removing dead rows) is run once by hand afterwards: the automatic cleanup waits for 50 dead rows, and this table has far fewer. Neon's restore history keeps the old pages until its retention window passes.
+- **Manual report emails are capped at 5 per user per 24 hours, counted in Postgres** — every email goes through one personal Gmail account with a daily sending limit, so one user scripting the button could block everyone's scheduled reports. An in-memory limiter would only cover one warm Lambda container. The count is taken inside the claim, so simultaneous clicks cannot all pass it. It counts sent emails plus claims from the last two minutes that may still be sending; failed sends don't use up the allowance.
+- **The "Email this report" button only shows on months that have a report** — an empty month already says "No report for <Month>" with the upload box under it, so a button there only led to a dialog repeating it. The server's plain `404` covers the rare race.
+- **The demo account cannot email reports** — its email is `admin` and anyone can sign in to it. `canEmailReports` is computed server-side like `canDeleteAccount`, and `requireCanEmailReports` reads the same predicate.
+- **A failed report email logs the SMTP error code, not the error** — nodemailer's error lists the recipient's address, which would put every failing user's email into CloudWatch. `ReportEmailService` throws a `ReportEmailSendError` instead of the raw error.
+- **Protected routers are mounted as one chain per prefix** — each `app.use('/api/v1', authenticate, router)` runs `authenticate`'s `is_active` query again, so separate mounts cost budget routes two lookups and would have cost report routes three.
 - **AI-assisted categorisation was built and then removed** — it was never able to make a successful call (no credits), so its quality was unknown, while it carried batching, a timeout budget, a consent flag, a demo-account block and an SDK dependency. Revisit once the DB-backed rules show how big the remaining gap actually is.
 
 ---
@@ -359,27 +406,39 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
       that lookup deterministic.
 - [ ] **API Gateway route throttling on `/ValidateInvite` and `/RedeemInvite`** (5 req/s, burst 10).
       Deliberately not done in app code — an in-memory limiter only covers one warm Lambda container.
-- [ ] **Email/cron route (`/TriggerMonthlyReport`) is public + owner-pinned** (always `user_id=1`).
-      Deliberately left unsecured for now — owner still deciding how to protect the trigger. Only
-      emails the owner their own report (low risk), but it's the one open endpoint. **Moved up the
-      list:** invited users now exist, so any of them can trigger it.
+- [x] **`/TriggerMonthlyReport` removed.** Replaced by the protected `/EmailReport` and the two
+      EventBridge report rules; its GitHub workflow is deleted.
+- [x] **Migrations 007–009 applied to Neon** (2026-09-25): `report_config` seeded with the owner on
+      `StartOfMonth`, `report_log` backfilled to user 1 / `Scheduled`, `pdf_data` cleared and dropped.
+- [ ] **Report emails rollout.** Deploy the backend and frontend, merge so the old GitHub workflow is
+      gone before 1 Oct 08:00 UTC, then create the two rules (§8).
 - [ ] From the same security review, still open: `cors({ origin: '*' })`, no rate limit on `/Login`,
       and no `fileSize` limit on the multer upload (`memoryStorage` + untrusted users).
 - [x] **Migration `006_add_account_deletion.sql` applied to Neon**, and the full flow verified
       against it end to end: delete → other sessions locked out → deactivated login → reactivate
       → delete → purge, including a `report_log` row erased rather than orphaned.
 - [x] **EventBridge purge rule created** (see §8).
-- [ ] **Account deletion is not deployed.** Prod runs code without the purge branch, so the rule must
-      stay disabled until `npm run backend:deploy` (and the frontend deploy) — enabled against the
-      old Lambda it fires nightly and does nothing. Once deployed, enable it and check the rule's
-      Monitoring tab after 02:00 UTC (Invocations 1, FailedInvocations 0).
-- [ ] **A failed purge raises no alarm.** `AccountPurgeService` catches each account's error so one
-      bad account cannot block the rest, which means the Lambda still reports success; the failure
-      is only a `Failed to purge user N` log line. Add a CloudWatch metric filter + alarm on it.
+- [x] **Account deletion deployed** and the purge rule enabled (2026-09-24).
+- [ ] **A failed purge or scheduled report raises no alarm.** `AccountPurgeService` and
+      `ScheduledReportService` catch each user's error so one bad account cannot block the rest,
+      which means the Lambda still reports success; the failure is only a `Failed to purge user N`
+      or `Report for user N failed` log line. Add CloudWatch metric filters + an alarm on those two.
+      `User N: no report for …` is an expected skip, not a failure — keep it out of the alarm.
 - [ ] **The delete dialog overstates what happens to emailed PDFs.** It lists "report PDFs generated
-      and emailed to you" as erased, but only the `report_log` copy is — the recipient's inbox and
-      the `SENDER_EMAIL` account's Sent folder keep theirs. Harmless while only the owner receives
-      reports; reword before per-user emails exist.
+      and emailed to you" as erased. Since migration 009 no PDF is stored at all, and any user can
+      now receive reports, so the recipient's inbox and the `SENDER_EMAIL` account's Sent folder hold
+      the only copies. Rewording is deferred until the email address changes are made.
+- [ ] **Research: Gmail keeps a copy of every report email.** Everything sent through
+      `smtp.gmail.com`, PDF included, stays in the `SENDER_EMAIL` account's Sent folder, which the
+      purge cannot reach. Now that any user can receive reports, that mailbox holds every user's.
+      Research into how to handle this will be done.
+- [ ] **Scheduled reports run in one invocation per period.** With a 30 s timeout and 4–8 s per
+      send, one run fits a handful of users; a timeout is retried by Lambda, and the retry skips
+      anyone already claimed. Two cheap savings per send if it gets tight: load the month's report
+      once (`getReportForMonth` and `getReportIdForMonth` each run the same transaction-joined
+      query), and reuse one SMTP connection per run instead of opening one per email. After that,
+      raise the function timeout (direct invocations are not bound by API Gateway's 30 s), then
+      fan out through SQS.
 - [ ] **No privacy policy or terms of use exists** — the deletion dialog currently carries the only
       disclosure of the 60-day window. The policy must state the same 60 days and the same list of
       what is erased.
@@ -389,7 +448,8 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - [ ] **Auth feature end-to-end runtime verification** across environments (login both accounts,
       logout/switch, 401 → login). Builds pass; prod login works after the API Gateway CORS fix.
 - [ ] Active branch for the auth work: `feature/auth-demo-account` (off `main`) — merge when validated.
-- [ ] Active branch for the deletion work: `feature/account-deletion` (off `main`).
+- [x] Deletion work (`feature/account-deletion`) merged into `main`.
+- [ ] Active branch for the report emails work: `feature/report-emails` (off `main`).
 - [ ] Consider httpOnly-cookie token storage + short-lived tokens + refresh if this ever grows beyond personal use.
 - [ ] **Migration `005_standard_bank_fee_patterns.sql` is not yet applied to Neon.** Standard Bank
       names its charges differently to the patterns seeded in `004` (`FEE-ELECTRONIC ACCOUNT
@@ -427,8 +487,10 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
   summary metrics. Persisted via `budget` + `budget_category`.
 - **PDF reports** (`PdfReportBuilder` + `ChartBuilder`) — build SVG charts via a generic
   `buildChartSvg(config)` API and embed them into a pdfkit document (`svg-to-pdfkit`).
-- **Email** (`ReportEmailService` + `EmailService`) — builds the PDF, sends via nodemailer, and
-  writes a `report_log` row regardless of send success (audit).
+- **Report emails** (`ReportEmailService` + `EmailService`, scheduled by `ScheduledReportService`) —
+  claims a `report_log` row, builds the PDF in memory, sends it via nodemailer and discards it, then
+  marks the row sent. The Report Overview's "Email this report" button sends the
+  viewed month and only shows on months that have a report. The monthly opt-in lives in Settings.
 
 ```
 

@@ -3,6 +3,7 @@ export * from './models/IBudgetCategory';
 export * from './models/IBudget';
 export * from './models/IReportAnalysis';
 export * from './models/Bank';
+export * from './models/ReportSendPeriod';
 export * from './models/IStatement';
 export * from './models/ITransaction';
 

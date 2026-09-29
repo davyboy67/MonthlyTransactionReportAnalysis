@@ -47,7 +47,7 @@ describe('Auth API Routes', () => {
     it('should return 200 with the token and user on success', async () => {
       mockAuthService.login.mockResolvedValue({
         token: 'signed.jwt',
-        user: { userId: 2, firstName: 'Demo', lastName: 'User', payDay: 26, isOwner: false, canDeleteAccount: false },
+        user: { userId: 2, firstName: 'Demo', lastName: 'User', payDay: 26, isOwner: false, canDeleteAccount: false, canEmailReports: false },
       });
 
       const response = await request(app)
@@ -63,6 +63,7 @@ describe('Auth API Routes', () => {
         payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
+        canEmailReports: false,
       });
       expect(mockAuthService.login).toHaveBeenCalledWith('admin', 'admin');
     });
@@ -122,6 +123,7 @@ describe('Auth API Routes', () => {
         payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
+        canEmailReports: false,
       });
 
       const response = await request(app)
@@ -136,6 +138,7 @@ describe('Auth API Routes', () => {
         payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
+        canEmailReports: false,
       });
       expect(mockAuthService.getProfile).toHaveBeenCalledWith(2);
     });
@@ -170,6 +173,7 @@ describe('Auth API Routes', () => {
         payDay: 20,
         isOwner: false,
         canDeleteAccount: false,
+        canEmailReports: false,
       });
 
       const response = await request(app)
@@ -231,6 +235,7 @@ describe('Auth API Routes', () => {
           payDay: 26,
           isOwner: false,
           canDeleteAccount: true,
+          canEmailReports: true,
         },
       });
 

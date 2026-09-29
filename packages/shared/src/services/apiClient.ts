@@ -2,6 +2,7 @@ import axios from 'axios';
 import { IReportAnalysis, SaveReportAnalysisRequest } from '../models/IReportAnalysis';
 import type { IBudget } from '../models/IBudget';
 import type { Bank } from '../models/Bank';
+import type { ReportSendPeriod } from '../models/ReportSendPeriod';
 import type { CyclePayDays } from './IDataAnalysisService';
 import type { CategoryDefinition } from '../data/categories';
 
@@ -67,6 +68,7 @@ export interface UserProfile {
   payDay: number;
   isOwner: boolean;
   canDeleteAccount: boolean;
+  canEmailReports: boolean;
 }
 
 export interface LoginResponse {
@@ -79,6 +81,11 @@ let categoriesPromise: Promise<CategoryDefinition[]> | null = null;
 export interface InvitePreview {
   email: string;
   firstName: string;
+}
+
+export interface ReportConfig {
+  autoSend: boolean;
+  sendPeriod: ReportSendPeriod;
 }
 
 export const apiClient = {
@@ -145,6 +152,17 @@ export const apiClient = {
   updateSettings: async (payDay: number): Promise<UserProfile> => {
     const response = await api.put('/Settings', { payDay });
     return response.data.user;
+  },
+  emailReport: async (month: number, year: number): Promise<void> => {
+    await api.post('/EmailReport', { month, year });
+  },
+  getReportConfig: async (): Promise<ReportConfig> => {
+    const response = await api.get('/ReportConfig');
+    return response.data;
+  },
+  updateReportConfig: async (config: ReportConfig): Promise<ReportConfig> => {
+    const response = await api.put('/ReportConfig', config);
+    return response.data;
   },
   getPayDays: async (month: number, year: number): Promise<CyclePayDays> => {
     const response = await api.get('/GetPayDays', { params: { month, year } });

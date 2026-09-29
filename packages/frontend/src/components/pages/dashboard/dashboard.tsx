@@ -20,7 +20,7 @@ import { BudgetTab } from '../../organisms/budgetTab/BudgetTab';
 import { TrendAnalysisTab } from '../../organisms/trendAnalysisTab/TrendAnalysisTab';
 import { TransactionsTab } from '../../organisms/transactionsTab/TransactionsTab';
 import { getTopCategories, getIncomeSources } from '../../../utils/transactionAnalysis';
-import { CaretDown, Gear, SignOut, Trash, UserPlus } from '@phosphor-icons/react';
+import { CaretDown, EnvelopeSimple, Gear, SignOut, Trash, UserPlus } from '@phosphor-icons/react';
 import { ThemeControl } from '../../molecules/themeControl/ThemeControl';
 import { MetricRowSkeleton, ChartSkeleton } from '../../atoms/skeleton/Skeleton';
 import { useReveal } from '../../../hooks/useReveal';
@@ -48,6 +48,12 @@ export function Dashboard() {
   const [showSettings, setShowSettings] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [emailingReport, setEmailingReport] = useState(false);
+  const [emailResult, setEmailResult] = useState<{
+    month: number;
+    year: number;
+    error: string | null;
+  } | null>(null);
   const [pending, setPending] = useState<{ file: File; payDays: CyclePayDays } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // Bumped when a tab mutates the month's transactions, so the report below refetches.
@@ -157,6 +163,58 @@ export function Dashboard() {
     }
   };
 
+  const handleEmailReport = async () => {
+    const month = selectedMonth;
+    const year = selectedYear;
+    setEmailingReport(true);
+    setEmailResult(null);
+    try {
+      await apiClient.emailReport(month, year);
+      setEmailResult({ month, year, error: null });
+    } catch (err) {
+      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setEmailResult({
+        month,
+        year,
+        error: message ?? 'Could not email the report. Try again later.',
+      });
+    } finally {
+      setEmailingReport(false);
+    }
+  };
+
+  const emailResultForMonth =
+    emailResult?.month === selectedMonth && emailResult.year === selectedYear ? emailResult : null;
+
+  const renderMonthNav = () => (
+    <div className="dashboard__month-nav">
+      <MonthNav
+        month={selectedMonth}
+        year={selectedYear}
+        onNavigate={selection.navigate}
+        disableNext={isOnCurrentMonth}
+      />
+      {profile?.canEmailReports && reportAnalysis && (
+        <>
+          <button className="tab-ghost-btn" onClick={handleEmailReport} disabled={emailingReport}>
+            <EnvelopeSimple size={15} aria-hidden="true" />
+            {emailingReport ? 'Sending…' : 'Email this report'}
+          </button>
+          {emailResultForMonth &&
+            (emailResultForMonth.error ? (
+              <span className="tab-error-text" role="alert">
+                {emailResultForMonth.error}
+              </span>
+            ) : (
+              <span className="dashboard__email-status" role="status">
+                Sent to your email address
+              </span>
+            ))}
+        </>
+      )}
+    </div>
+  );
+
   const renderOverviewTab = () => {
     if (loading) {
       return (
@@ -177,14 +235,7 @@ export function Dashboard() {
     if (!reportAnalysis) {
       return (
         <>
-          <div className="dashboard__month-nav">
-            <MonthNav
-              month={selectedMonth}
-              year={selectedYear}
-              onNavigate={selection.navigate}
-              disableNext={isOnCurrentMonth}
-            />
-          </div>
+          {renderMonthNav()}
           <div className="dashboard__upload">
             <p className="dashboard__upload-title">
               {isOnCurrentMonth
@@ -223,14 +274,7 @@ export function Dashboard() {
 
     return (
       <>
-        <div className="dashboard__month-nav">
-          <MonthNav
-            month={selectedMonth}
-            year={selectedYear}
-            onNavigate={selection.navigate}
-            disableNext={isOnCurrentMonth}
-          />
-        </div>
+        {renderMonthNav()}
 
         <div className="dashboard__upload">
           <p className="dashboard__upload-title">
@@ -432,6 +476,7 @@ export function Dashboard() {
         {showSettings && profile && (
           <SettingsDialog
             payDay={profile.payDay}
+            canEmailReports={profile.canEmailReports}
             returnFocusTo={accountButtonRef}
             onSaved={payDay => setProfile({ ...profile, payDay })}
             onClose={() => setShowSettings(false)}

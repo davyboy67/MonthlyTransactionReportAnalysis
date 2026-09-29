@@ -21,6 +21,7 @@ export interface UserProfile {
   payDay: number;
   isOwner: boolean;
   canDeleteAccount: boolean;
+  canEmailReports: boolean;
 }
 
 export interface LoginResult {
@@ -62,9 +63,14 @@ export const OWNER_USER_ID = 1;
 
 export const DEMO_USER_ID = 2;
 
-// The owner is referenced NOT NULL by user_invites.created_by and hardcoded in the monthly
-// report trigger; the demo account is a shared public login.
+// The owner is referenced NOT NULL by user_invites.created_by; the demo account is a shared
+// public login.
 export const UNDELETABLE_USER_IDS = [OWNER_USER_ID, DEMO_USER_ID];
+
+// The demo account's email is "admin", and anyone can sign in to it.
+export function canEmailReports(userId: number): boolean {
+  return userId !== DEMO_USER_ID;
+}
 
 function retentionEndFor(requestedAt: Date | null): Date | null {
   if (!requestedAt) {
@@ -83,6 +89,7 @@ function toProfile(user: Users): UserProfile {
     payDay: user.pay_day,
     isOwner: user.user_id === OWNER_USER_ID,
     canDeleteAccount: !UNDELETABLE_USER_IDS.includes(user.user_id),
+    canEmailReports: canEmailReports(user.user_id),
   };
 }
 

@@ -188,6 +188,7 @@
 
 .dashboard__month-nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
@@ -195,6 +196,12 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   width: fit-content;
+  max-width: 100%;
+}
+
+.dashboard__email-status {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
 }
 
 .dashboard__upload {

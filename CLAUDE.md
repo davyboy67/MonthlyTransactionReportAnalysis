@@ -125,7 +125,7 @@ Currency context is ZAR. Now multi-user via login.
 - **DB is `synchronize: false`** — schema changes need a manual SQL migration in
   `packages/backend/src/database/migrations/`. Editing an entity alone does nothing.
 - **Routes mount twice** — `/api/v1` (local) and `/:stage/api/v1` (API Gateway stage path). Update both.
-- **Protected routes go behind the `authenticate` middleware**; public ones (login, email/cron) don't.
+- **Protected routes go behind the `authenticate` middleware**; public ones (login, invites, reactivation) don't.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type` for type-only imports.
 - **`shared` compiles with Node libs (no DOM)** — reach browser globals via the `globalScope` shim in `apiClient.ts`.
 - Layering: thin route → service (business logic) → repository (TypeORM). Thread `userId` explicitly.

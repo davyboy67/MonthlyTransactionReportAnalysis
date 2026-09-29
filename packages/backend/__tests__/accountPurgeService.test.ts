@@ -52,13 +52,13 @@ describe('AccountPurgeService', () => {
     expect(runner.connect).not.toHaveBeenCalled();
   });
 
-  it('should delete report_log before reportanalysis', async () => {
+  it('should delete report_log by user, so rows whose report is already gone go too', async () => {
     query.mockResolvedValue([{ user_id: 7, email: 'gone@example.com' }]);
 
     await service.purgeExpiredAccounts();
 
-    const tables = deletedTables();
-    expect(tables.indexOf('report_log')).toBeLessThan(tables.indexOf('reportanalysis'));
+    const reportLogCall = runnerQuery.mock.calls.find(([sql]) => tableOf(sql) === 'report_log');
+    expect(reportLogCall).toEqual([`DELETE FROM report_log WHERE user_id = $1`, [7]]);
   });
 
   it('should delete every owned table in dependency order and commit once', async () => {
@@ -74,6 +74,7 @@ describe('AccountPurgeService', () => {
       'budget',
       'user_pay_day',
       'user_invites',
+      'report_config',
       'users',
     ]);
     expect(runner.commitTransaction).toHaveBeenCalledTimes(1);

@@ -162,6 +162,7 @@ describe('InviteService', () => {
         payDay: 26,
         isOwner: false,
         canDeleteAccount: true,
+        canEmailReports: true,
       });
     });
 

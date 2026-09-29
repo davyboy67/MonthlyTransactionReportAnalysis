@@ -13,6 +13,7 @@
     "backend:build": "npm run build --workspace=@transaction-report/backend",
     "backend:start": "npm run start --workspace=@transaction-report/backend",
     "backend:purge": "npm run purge --workspace=@transaction-report/backend",
+    "backend:send-reports": "npm run send-reports --workspace=@transaction-report/backend --",
     "frontend:dev": "npm run dev --workspace=@transaction-report/frontend",
     "frontend:build": "npm run build --workspace=@transaction-report/frontend",
     "frontend:preview": "npm run preview --workspace=@transaction-report/frontend",
