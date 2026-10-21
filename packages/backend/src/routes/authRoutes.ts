@@ -13,6 +13,10 @@ export function createAuthRouter(authService: AuthService): Router {
 
   // POST /api/v1/Login
   router.post("/Login", async (req: Request, res: Response) => {
+    console.log("Login request IP", {
+      ip: req.ip,
+      forwardedFor: req.headers["x-forwarded-for"],
+    });
     try {
       const { email, password } = req.body as { email?: string; password?: string };
       if (!email || !password) {
