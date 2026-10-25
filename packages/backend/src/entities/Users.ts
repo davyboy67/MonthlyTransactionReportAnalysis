@@ -29,6 +29,9 @@ export class Users {
   @Column({ type: "timestamptz", nullable: true })
   deletion_requested_at!: Date | null;
 
+  @Column({ type: "timestamptz", nullable: true })
+  last_login_at!: Date | null;
+
   @OneToMany(() => ReportAnalysis, (reportAnalysis) => reportAnalysis.user)
   reportAnalyses!: ReportAnalysis[];
 

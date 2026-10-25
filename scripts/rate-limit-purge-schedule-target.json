@@ -1,0 +1,7 @@
+[
+  {
+    "Id": "mtra-purge-rate-limits-lambda",
+    "Arn": "arn:aws:lambda:eu-central-1:<ACCOUNT_ID>:function:MonthlyTransactionReportAnalysis",
+    "Input": "{\"task\":\"purgeExpiredRateLimits\"}"
+  }
+]

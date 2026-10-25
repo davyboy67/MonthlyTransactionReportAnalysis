@@ -5,6 +5,7 @@ import { isReportSendPeriod } from '@transaction-report/shared';
 import { createApp } from './app';
 import { AppDataSource } from './database/dataSource';
 import { AccountPurgeService } from './services/AccountPurgeService';
+import { RateLimitRepository } from './repositories/rateLimitRepository';
 import { createScheduledReportService } from './services/ScheduledReportService';
 
 interface ScheduledTaskEvent {
@@ -13,6 +14,7 @@ interface ScheduledTaskEvent {
 }
 
 const PURGE_TASK = 'purgeDeletedAccounts';
+const RATE_LIMIT_PURGE_TASK = 'purgeExpiredRateLimits';
 const SCHEDULED_REPORTS_TASK = 'sendScheduledReports';
 
 type ServerlessExpressHandler = (event: APIGatewayProxyEvent, context: Context) => Promise<unknown>;
@@ -35,6 +37,12 @@ export const handler = async (
     await initializeDataSource();
     const purgedUserIds = await new AccountPurgeService(AppDataSource).purgeExpiredAccounts();
     return { purged: purgedUserIds.length };
+  }
+
+  if (task === RATE_LIMIT_PURGE_TASK) {
+    await initializeDataSource();
+    const deleted = await new RateLimitRepository(AppDataSource).deleteExpired();
+    return { deleted };
   }
 
   if (task === SCHEDULED_REPORTS_TASK) {

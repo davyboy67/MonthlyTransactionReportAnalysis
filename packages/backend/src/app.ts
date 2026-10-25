@@ -25,6 +25,8 @@ import {
   TransactionInfoHandler,
   DataAnalysisService,
 } from '@transaction-report/shared';
+import { RateLimitRepository } from './repositories/rateLimitRepository';
+import { RateLimitService } from './services/RateLimitService';
 
 export async function createApp(): Promise<Application> {
   const app: Application = express();
@@ -79,7 +81,10 @@ export async function createApp(): Promise<Application> {
   const scheduledReportService = new ScheduledReportService(reportRepository, reportEmailService);
   const reportRouter = createReportRouter(reportEmailService, scheduledReportService);
 
-  const authService = new AuthService(AppDataSource);
+  const rateLimitRepository = new RateLimitRepository(AppDataSource);
+  const rateLimitService = new RateLimitService(rateLimitRepository);
+
+  const authService = new AuthService(AppDataSource, rateLimitService);
   const authRouter = createAuthRouter(authService);
 
   const userInviteRepository = new UserInviteRepository(AppDataSource);

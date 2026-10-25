@@ -5,8 +5,10 @@ import {
   AccountNotDeletableError,
   AuthService,
   InvalidCredentialsError,
+  TooManyAttemptsError,
   UserNotFoundError,
 } from '../src/services/AuthService';
+import { RateLimitStatus } from '../src/services/RateLimitService';
 import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
 import { Users } from '../src/entities/Users';
 
@@ -16,9 +18,12 @@ jest.mock('jsonwebtoken');
 const mockedBcrypt = bcrypt as jest.Mocked<typeof bcrypt>;
 const mockedJwt = jwt as jest.Mocked<typeof jwt>;
 
+const IP = '192.0.2.1';
+
 describe('AuthService', () => {
   let service: AuthService;
   let mockUsersRepo: { findOne: jest.Mock; update: jest.Mock };
+  let mockRateLimitService: { checkRateLimit: jest.Mock; recordFailedAttempt: jest.Mock };
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
   const sampleUser: Partial<Users> = {
@@ -36,8 +41,11 @@ describe('AuthService', () => {
     process.env.JWT_SECRET = 'test-secret';
     mockUsersRepo = { findOne: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }) };
     const mockDataSource = { getRepository: jest.fn(() => mockUsersRepo) } as any;
-    service = new AuthService(mockDataSource);
+    mockRateLimitService = { checkRateLimit: jest.fn(), recordFailedAttempt: jest.fn() };
+    service = new AuthService(mockDataSource, mockRateLimitService);
     jest.clearAllMocks();
+    mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.UnderMaxAttempts);
+    mockRateLimitService.recordFailedAttempt.mockResolvedValue(RateLimitStatus.UnderMaxAttempts);
   });
 
   afterAll(() => {
@@ -50,7 +58,7 @@ describe('AuthService', () => {
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
       (mockedJwt.sign as jest.Mock).mockReturnValue('signed.jwt.token');
 
-      const result = await service.login('admin', 'admin');
+      const result = await service.login('admin', 'admin', IP);
 
       expect(result.token).toBe('signed.jwt.token');
       expect(result.user).toEqual({
@@ -69,7 +77,7 @@ describe('AuthService', () => {
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
       (mockedJwt.sign as jest.Mock).mockReturnValue('t');
 
-      await service.login('admin', 'admin');
+      await service.login('admin', 'admin', IP);
 
       expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { email: 'admin' } });
     });
@@ -79,7 +87,7 @@ describe('AuthService', () => {
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
       (mockedJwt.sign as jest.Mock).mockReturnValue('t');
 
-      await service.login('admin', 'plaintext-pw');
+      await service.login('admin', 'plaintext-pw', IP);
 
       expect(mockedBcrypt.compare).toHaveBeenCalledWith('plaintext-pw', 'hashed-admin');
     });
@@ -89,7 +97,7 @@ describe('AuthService', () => {
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
       (mockedJwt.sign as jest.Mock).mockReturnValue('t');
 
-      await service.login('admin', 'admin');
+      await service.login('admin', 'admin', IP);
 
       expect(mockedJwt.sign).toHaveBeenCalledWith(
         { userId: 2 },
@@ -103,14 +111,14 @@ describe('AuthService', () => {
     it('should throw InvalidCredentialsError when no user matches the email', async () => {
       mockUsersRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.login('nobody', 'pw')).rejects.toThrow(InvalidCredentialsError);
+      await expect(service.login('nobody', 'pw', IP)).rejects.toThrow(InvalidCredentialsError);
       expect(mockedBcrypt.compare).not.toHaveBeenCalled();
     });
 
     it('should throw InvalidCredentialsError when the user has no password hash', async () => {
       mockUsersRepo.findOne.mockResolvedValue({ ...sampleUser, password_hash: null });
 
-      await expect(service.login('admin', 'pw')).rejects.toThrow(InvalidCredentialsError);
+      await expect(service.login('admin', 'pw', IP)).rejects.toThrow(InvalidCredentialsError);
       expect(mockedBcrypt.compare).not.toHaveBeenCalled();
     });
 
@@ -118,18 +126,18 @@ describe('AuthService', () => {
       mockUsersRepo.findOne.mockResolvedValue(sampleUser);
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
 
-      await expect(service.login('admin', 'wrong')).rejects.toThrow(InvalidCredentialsError);
+      await expect(service.login('admin', 'wrong', IP)).rejects.toThrow(InvalidCredentialsError);
       expect(mockedJwt.sign).not.toHaveBeenCalled();
     });
 
     it('should not leak whether it was the email or the password that was wrong', async () => {
       // both the "no user" and "bad password" paths surface the same message
       mockUsersRepo.findOne.mockResolvedValue(null);
-      const noUser = await service.login('x', 'y').catch(e => e.message);
+      const noUser = await service.login('x', 'y', IP).catch(e => e.message);
 
       mockUsersRepo.findOne.mockResolvedValue(sampleUser);
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
-      const badPw = await service.login('admin', 'y').catch(e => e.message);
+      const badPw = await service.login('admin', 'y', IP).catch(e => e.message);
 
       expect(noUser).toBe(badPw);
       expect(noUser).toBe('Invalid email or password');
@@ -142,7 +150,7 @@ describe('AuthService', () => {
       mockUsersRepo.findOne.mockResolvedValue(sampleUser);
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
 
-      await expect(service.login('admin', 'admin')).rejects.toThrow('JWT_SECRET is not configured');
+      await expect(service.login('admin', 'admin', IP)).rejects.toThrow('JWT_SECRET is not configured');
     });
   });
 
@@ -199,8 +207,8 @@ describe('AuthService', () => {
       const expectedRetentionEnd = new Date(deletionRequestedAt);
       expectedRetentionEnd.setDate(expectedRetentionEnd.getDate() + DELETION_RETENTION_DAYS);
 
-      await expect(service.login('admin', 'admin')).rejects.toThrow(AccountDeactivatedError);
-      await expect(service.login('admin', 'admin')).rejects.toMatchObject({
+      await expect(service.login('admin', 'admin', IP)).rejects.toThrow(AccountDeactivatedError);
+      await expect(service.login('admin', 'admin', IP)).rejects.toMatchObject({
         retentionEndsAt: expectedRetentionEnd,
       });
     });
@@ -213,7 +221,7 @@ describe('AuthService', () => {
       });
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
 
-      await expect(service.login('admin', 'admin')).rejects.toMatchObject({
+      await expect(service.login('admin', 'admin', IP)).rejects.toMatchObject({
         retentionEndsAt: null,
       });
     });
@@ -222,7 +230,111 @@ describe('AuthService', () => {
       mockUsersRepo.findOne.mockResolvedValue(deactivated);
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
 
-      await expect(service.login('admin', 'wrong')).rejects.toThrow(InvalidCredentialsError);
+      await expect(service.login('admin', 'wrong', IP)).rejects.toThrow(InvalidCredentialsError);
+    });
+  });
+
+  describe('rate limiting', () => {
+    it.each([
+      ['login', (svc: AuthService) => svc.login('admin', 'admin', IP)],
+      ['reactivate', (svc: AuthService) => svc.reactivate('admin', 'admin', IP)],
+    ])('%s should refuse a blocked IP before looking up the user or checking the password', async (_label, call) => {
+      mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.MaxAttemptsReached);
+
+      await expect(call(service)).rejects.toThrow(TooManyAttemptsError);
+      expect(mockRateLimitService.checkRateLimit).toHaveBeenCalledWith(IP);
+      expect(mockUsersRepo.findOne).not.toHaveBeenCalled();
+      expect(mockedBcrypt.compare).not.toHaveBeenCalled();
+    });
+
+    it('should record a failed attempt when no user matches the email', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.login('nobody', 'pw', IP)).rejects.toThrow(InvalidCredentialsError);
+      expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+    });
+
+    it.each([
+      ['login', (svc: AuthService) => svc.login('admin', 'wrong', IP)],
+      ['reactivate', (svc: AuthService) => svc.reactivate('admin', 'wrong', IP)],
+    ])('%s should record a failed attempt on a wrong password', async (_label, call) => {
+      mockUsersRepo.findOne.mockResolvedValue({ ...sampleUser, deletion_requested_at: new Date() });
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(call(service)).rejects.toThrow(InvalidCredentialsError);
+      expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+    });
+
+    it('should not record an attempt on a successful login', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(sampleUser);
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (mockedJwt.sign as jest.Mock).mockReturnValue('t');
+
+      await service.login('admin', 'admin', IP);
+
+      expect(mockRateLimitService.recordFailedAttempt).not.toHaveBeenCalled();
+    });
+
+    it('should not record an attempt for a deactivated account with the right password', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({
+        ...sampleUser,
+        is_active: false,
+        deletion_requested_at: new Date(),
+      });
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await expect(service.login('admin', 'admin', IP)).rejects.toThrow(AccountDeactivatedError);
+      expect(mockRateLimitService.recordFailedAttempt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('last login', () => {
+    it('should stamp last_login_at on a successful login', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(sampleUser);
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (mockedJwt.sign as jest.Mock).mockReturnValue('t');
+
+      await service.login('admin', 'admin', IP);
+
+      expect(mockUsersRepo.update).toHaveBeenCalledWith(
+        { user_id: 2 },
+        { last_login_at: expect.any(Date) },
+      );
+    });
+
+    it.each([
+      ['an unknown email', () => mockUsersRepo.findOne.mockResolvedValue(null)],
+      [
+        'a wrong password',
+        () => {
+          mockUsersRepo.findOne.mockResolvedValue(sampleUser);
+          (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
+        },
+      ],
+      [
+        'a deactivated account',
+        () => {
+          mockUsersRepo.findOne.mockResolvedValue({ ...sampleUser, is_active: false });
+          (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+        },
+      ],
+      [
+        'a rate-limited IP',
+        () => mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.MaxAttemptsReached),
+      ],
+      [
+        'a missing JWT secret',
+        () => {
+          delete process.env.JWT_SECRET;
+          mockUsersRepo.findOne.mockResolvedValue(sampleUser);
+          (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+        },
+      ],
+    ])('should not stamp last_login_at for %s', async (_label, arrange) => {
+      arrange();
+
+      await expect(service.login('admin', 'pw', IP)).rejects.toThrow();
+      expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
   });
 
@@ -261,11 +373,11 @@ describe('AuthService', () => {
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
       (mockedJwt.sign as jest.Mock).mockReturnValue('signed.jwt.token');
 
-      const result = await service.reactivate('admin', 'admin');
+      const result = await service.reactivate('admin', 'admin', IP);
 
       expect(mockUsersRepo.update).toHaveBeenCalledWith(
         { user_id: 2 },
-        { is_active: true, deletion_requested_at: null },
+        { is_active: true, deletion_requested_at: null, last_login_at: expect.any(Date) },
       );
       expect(result.token).toBe('signed.jwt.token');
     });
@@ -278,7 +390,7 @@ describe('AuthService', () => {
       });
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
 
-      await expect(service.reactivate('admin', 'admin')).rejects.toThrow(InvalidCredentialsError);
+      await expect(service.reactivate('admin', 'admin', IP)).rejects.toThrow(InvalidCredentialsError);
       expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
 
@@ -286,7 +398,7 @@ describe('AuthService', () => {
       mockUsersRepo.findOne.mockResolvedValue({ ...sampleUser, is_active: false });
       (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
 
-      await expect(service.reactivate('admin', 'wrong')).rejects.toThrow(InvalidCredentialsError);
+      await expect(service.reactivate('admin', 'wrong', IP)).rejects.toThrow(InvalidCredentialsError);
       expect(mockUsersRepo.update).not.toHaveBeenCalled();
     });
   });

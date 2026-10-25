@@ -8,6 +8,7 @@ import {
   AccountNotDeletableError,
   AuthService,
   InvalidCredentialsError,
+  TooManyAttemptsError,
   UserNotFoundError,
 } from '../src/services/AuthService';
 
@@ -65,7 +66,7 @@ describe('Auth API Routes', () => {
         canDeleteAccount: false,
         canEmailReports: false,
       });
-      expect(mockAuthService.login).toHaveBeenCalledWith('admin', 'admin');
+      expect(mockAuthService.login).toHaveBeenCalledWith('admin', 'admin', expect.any(String));
     });
 
     it('should return 400 when email is missing', async () => {
@@ -91,6 +92,17 @@ describe('Auth API Routes', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.error).toBe('Invalid email or password');
+    });
+
+    it('should return 429 when the IP has too many failed attempts', async () => {
+      mockAuthService.login.mockRejectedValue(new TooManyAttemptsError());
+
+      const response = await request(app)
+        .post('/api/v1/Login')
+        .send({ email: 'admin', password: 'wrong' });
+
+      expect(response.status).toBe(429);
+      expect(response.body.error).toBe('Too many failed attempts. Please try again later.');
     });
 
     it('should return 500 on an unexpected error', async () => {
@@ -245,7 +257,7 @@ describe('Auth API Routes', () => {
 
       expect(response.status).toBe(200);
       expect(response.body.token).toBe('signed.jwt');
-      expect(mockAuthService.reactivate).toHaveBeenCalledWith('bob@example.com', 'pw');
+      expect(mockAuthService.reactivate).toHaveBeenCalledWith('bob@example.com', 'pw', expect.any(String));
     });
 
     it('should return 400 when the password is missing', async () => {
@@ -265,6 +277,16 @@ describe('Auth API Routes', () => {
         .send({ email: 'bob@example.com', password: 'wrong' });
 
       expect(response.status).toBe(401);
+    });
+
+    it('should return 429 when the IP has too many failed attempts', async () => {
+      mockAuthService.reactivate.mockRejectedValue(new TooManyAttemptsError());
+
+      const response = await request(app)
+        .post('/api/v1/ReactivateAccount')
+        .send({ email: 'bob@example.com', password: 'wrong' });
+
+      expect(response.status).toBe(429);
     });
   });
 

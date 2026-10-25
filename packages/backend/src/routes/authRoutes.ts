@@ -4,6 +4,7 @@ import {
   AccountNotDeletableError,
   AuthService,
   InvalidCredentialsError,
+  TooManyAttemptsError,
   UserNotFoundError,
 } from "../services/AuthService";
 import { authenticate } from "../middleware/authenticate";
@@ -18,12 +19,18 @@ export function createAuthRouter(authService: AuthService): Router {
       if (!email || !password) {
         return res.status(400).json({ error: "email and password are required" });
       }
+      if (!req.ip) {
+        return res.status(400).json({ error: "Could not determine the client address" });
+      }
 
-      const result = await authService.login(email, password);
+      const result = await authService.login(email, password, req.ip);
       res.json(result);
     } catch (error) {
       if (error instanceof InvalidCredentialsError) {
         return res.status(401).json({ error: error.message });
+      }
+      if (error instanceof TooManyAttemptsError) {
+        return res.status(429).json({ error: error.message });
       }
       // 403, not 401: the client treats any 401 as a forced logout, which would discard the
       // reactivation prompt.
@@ -48,12 +55,18 @@ export function createAuthRouter(authService: AuthService): Router {
       if (!email || !password) {
         return res.status(400).json({ error: "email and password are required" });
       }
+      if (!req.ip) {
+        return res.status(400).json({ error: "Could not determine the client address" });
+      }
 
-      const result = await authService.reactivate(email, password);
+      const result = await authService.reactivate(email, password, req.ip);
       res.json(result);
     } catch (error) {
       if (error instanceof InvalidCredentialsError) {
         return res.status(401).json({ error: error.message });
+      }
+      if (error instanceof TooManyAttemptsError) {
+        return res.status(429).json({ error: error.message });
       }
       console.error("Reactivation failed:", error);
       res.status(500).json({ error: "Internal server error" });

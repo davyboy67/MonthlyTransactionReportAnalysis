@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Users } from '../entities/Users';
 import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
+import { IRateLimitService, RateLimitStatus } from './RateLimitService';
 
 // password hash generation
 // node -e "console.log(require('bcryptjs').hashSync('admin', 10))"
@@ -45,6 +46,13 @@ export class AccountDeactivatedError extends Error {
     super('This account has been deactivated');
     this.name = 'AccountDeactivatedError';
     this.retentionEndsAt = retentionEndsAt;
+  }
+}
+
+export class TooManyAttemptsError extends Error {
+  constructor() {
+    super('Too many failed attempts. Please try again later.');
+    this.name = 'TooManyAttemptsError';
   }
 }
 
@@ -103,23 +111,39 @@ export function signToken(userId: number): string {
 
 export class AuthService {
   private usersRepository: Repository<Users>;
+  private rateLimitService: IRateLimitService;
 
-  constructor(dataSource: DataSource) {
+  constructor(dataSource: DataSource, rateLimitService: IRateLimitService) {
     this.usersRepository = dataSource.getRepository(Users);
+    this.rateLimitService = rateLimitService;
   }
 
-  async login(email: string, password: string): Promise<LoginResult> {
+  private async assertNotRateLimited(ipAddress: string): Promise<void> {
+    const status = await this.rateLimitService.checkRateLimit(ipAddress);
+    if (status === RateLimitStatus.MaxAttemptsReached) {
+      throw new TooManyAttemptsError();
+    }
+  }
+
+  private async rejectCredentials(ipAddress: string): Promise<never> {
+    await this.rateLimitService.recordFailedAttempt(ipAddress);
+    throw new InvalidCredentialsError();
+  }
+
+  async login(email: string, password: string, ipAddress: string): Promise<LoginResult> {
+    await this.assertNotRateLimited(ipAddress);
+
     const user = await this.usersRepository.findOne({
       where: { email },
     });
 
     if (!user || !user.password_hash) {
-      throw new InvalidCredentialsError();
+      return this.rejectCredentials(ipAddress);
     }
 
     const matches = await bcrypt.compare(password, user.password_hash);
     if (!matches) {
-      throw new InvalidCredentialsError();
+      return this.rejectCredentials(ipAddress);
     }
 
     // Checked after the password, so the endpoint cannot be used to probe which accounts exist.
@@ -127,8 +151,11 @@ export class AuthService {
       throw new AccountDeactivatedError(retentionEndFor(user.deletion_requested_at));
     }
 
+    const token = signToken(user.user_id);
+    await this.usersRepository.update({ user_id: user.user_id }, { last_login_at: new Date() });
+
     return {
-      token: signToken(user.user_id),
+      token,
       user: toProfile(user),
     };
   }
@@ -160,16 +187,18 @@ export class AuthService {
     }
   }
 
-  async reactivate(email: string, password: string): Promise<LoginResult> {
+  async reactivate(email: string, password: string, ipAddress: string): Promise<LoginResult> {
+    await this.assertNotRateLimited(ipAddress);
+
     const user = await this.usersRepository.findOne({ where: { email } });
 
     if (!user || !user.password_hash) {
-      throw new InvalidCredentialsError();
+      return this.rejectCredentials(ipAddress);
     }
 
     const matches = await bcrypt.compare(password, user.password_hash);
     if (!matches) {
-      throw new InvalidCredentialsError();
+      return this.rejectCredentials(ipAddress);
     }
 
     // Otherwise this is a second login route that bypasses the is_active gate.
@@ -179,7 +208,7 @@ export class AuthService {
 
     await this.usersRepository.update(
       { user_id: user.user_id },
-      { is_active: true, deletion_requested_at: null },
+      { is_active: true, deletion_requested_at: null, last_login_at: new Date() },
     );
 
     user.is_active = true;

@@ -43,8 +43,14 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
     try {
       await apiClient.reactivateAccount(email, password);
       onLoggedIn();
-    } catch {
-      setError('Could not reactivate your account');
+    } catch (err) {
+      const response = (err as { response?: { status?: number; data?: { error?: string } } })
+        ?.response;
+      setError(
+        response?.status === 429 && response.data?.error
+          ? response.data.error
+          : 'Could not reactivate your account'
+      );
       setSubmitting(false);
     }
   };

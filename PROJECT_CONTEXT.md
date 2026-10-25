@@ -295,6 +295,22 @@ and `scripts/report-end-of-month-target.json`, then run the purge's three comman
 its name, schedule and target file. `npm run backend:send-reports -- StartOfMonth` (or `EndOfMonth`)
 runs the same service locally and sends real email.
 
+### Scheduled rate-limit cleanup (EventBridge)
+
+`rate_limit` holds client IPs (personal information under POPIA), so a nightly rule deletes rows
+whose 15-minute window is over. Correctness does not depend on it: reads ignore expired windows and
+the upsert resets them, so the job only bounds retention to a day after an IP's last failed attempt.
+
+| Rule                            | Schedule             | Constant input                       |
+| ------------------------------- | -------------------- | ------------------------------------ |
+| `mtra-purge-rate-limits-lambda` | `cron(30 2 * * ? *)` | `{"task":"purgeExpiredRateLimits"}`  |
+
+02:30 UTC is 04:30 SAST, half an hour after the account purge. The console-created rule invokes the
+Lambda through its own execution role. Create it like the purge rule, or fill `<ACCOUNT_ID>` into
+`scripts/rate-limit-purge-schedule-target.json` and run the purge's three commands with this rule's
+name, schedule and target file. A run returns `{ deleted }`. `npm run backend:purge-rate-limits`
+runs the same delete locally against `DATABASE_URL`.
+
 ---
 
 ## 9. Config & secrets
@@ -395,6 +411,7 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - **A failed report email logs the SMTP error code, not the error** — nodemailer's error lists the recipient's address, which would put every failing user's email into CloudWatch. `ReportEmailService` throws a `ReportEmailSendError` instead of the raw error.
 - **Protected routers are mounted as one chain per prefix** — each `app.use('/api/v1', authenticate, router)` runs `authenticate`'s `is_active` query again, so separate mounts cost budget routes two lookups and would have cost report routes three.
 - **AI-assisted categorisation was built and then removed** — it was never able to make a successful call (no credits), so its quality was unknown, while it carried batching, a timeout budget, a consent flag, a demo-account block and an SDK dependency. Revisit once the DB-backed rules show how big the remaining gap actually is.
+- **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
 
 ---
 
