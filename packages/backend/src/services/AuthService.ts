@@ -19,7 +19,6 @@ export interface UserProfile {
   userId: number;
   firstName: string;
   lastName: string;
-  payDay: number;
   isOwner: boolean;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
@@ -94,7 +93,6 @@ function toProfile(user: Users): UserProfile {
     userId: user.user_id,
     firstName: user.first_name.trim(),
     lastName: user.last_name.trim(),
-    payDay: user.pay_day,
     isOwner: user.user_id === OWNER_USER_ID,
     canDeleteAccount: !UNDELETABLE_USER_IDS.includes(user.user_id),
     canEmailReports: canEmailReports(user.user_id),
@@ -218,13 +216,5 @@ export class AuthService {
       token: signToken(user.user_id),
       user: toProfile(user),
     };
-  }
-
-  async updatePayDay(userId: number, payDay: number): Promise<UserProfile> {
-    const result = await this.usersRepository.update({ user_id: userId }, { pay_day: payDay });
-    if (result.affected === 0) {
-      throw new UserNotFoundError();
-    }
-    return this.getProfile(userId);
   }
 }

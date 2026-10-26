@@ -13,7 +13,7 @@ describe('InviteService', () => {
   let mockRepository: jest.Mocked<IUserInviteRepository>;
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
-  const createdUser = { userId: 5, firstName: 'Bob', lastName: 'Smith', payDay: 26 };
+  const createdUser = { userId: 5, firstName: 'Bob', lastName: 'Smith' };
 
   const futureInvite = {
     email: 'bob@example.com',
@@ -159,7 +159,6 @@ describe('InviteService', () => {
         userId: 5,
         firstName: 'Bob',
         lastName: 'Smith',
-        payDay: 26,
         isOwner: false,
         canDeleteAccount: true,
         canEmailReports: true,

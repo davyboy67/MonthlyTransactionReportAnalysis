@@ -146,7 +146,6 @@ export class InviteService implements IInviteService {
         userId: created.userId,
         firstName: created.firstName,
         lastName: created.lastName,
-        payDay: created.payDay,
         isOwner: created.userId === OWNER_USER_ID,
         canDeleteAccount: !UNDELETABLE_USER_IDS.includes(created.userId),
         canEmailReports: canEmailReports(created.userId),

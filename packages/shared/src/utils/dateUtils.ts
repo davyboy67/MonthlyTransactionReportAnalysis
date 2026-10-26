@@ -1,5 +1,10 @@
 import type { ITransaction } from '../models/ITransaction';
 
+export function payDateInMonth(year: number, monthIndex: number, payDay: number): Date {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  return new Date(year, monthIndex, Math.min(payDay, daysInMonth));
+}
+
 /**
  * Returns the `{ month (1-12), year }` that the most transactions fall in.
  *

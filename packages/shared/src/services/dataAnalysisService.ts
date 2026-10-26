@@ -4,47 +4,7 @@ import { ITransactionInfoHandler } from '../utils/ITransactionInfoHandler';
 import { CyclePayDays, IDataAnalysisService } from './IDataAnalysisService';
 import { NoTransactionsInPeriodError } from '../requestResponseModels/errorModels';
 import { apiClient } from './apiClient';
-
-export const DEFAULT_PAY_DAY = 26;
-const PAY_DAY_TOLERANCE_DAYS = 2;
-
-function daysInMonth(year: number, monthIndex: number): number {
-  return new Date(year, monthIndex + 1, 0).getDate();
-}
-
-/** Must run before `enhanceTransactionInfo`, which rewrites amounts as absolute values. */
-function resolvePayDate(
-  transactions: ITransaction[],
-  year: number,
-  monthIndex: number,
-  payDay: number
-): Date {
-  const day = Math.min(payDay, daysInMonth(year, monthIndex));
-  const expected = new Date(year, monthIndex, day);
-  const from = new Date(year, monthIndex, day - PAY_DAY_TOLERANCE_DAYS);
-  const to = new Date(year, monthIndex, day + PAY_DAY_TOLERANCE_DAYS, 23, 59, 59, 999);
-
-  let best: { date: Date; amount: number; distance: number } | null = null;
-  for (const transaction of transactions) {
-    if (transaction.Amount <= 0) continue;
-
-    const date = new Date(transaction.Date);
-    if (date < from || date > to) continue;
-
-    const distance = Math.abs(date.getTime() - expected.getTime());
-    const better =
-      !best ||
-      transaction.Amount > best.amount ||
-      (transaction.Amount === best.amount && distance < best.distance);
-    if (better) {
-      best = { date, amount: transaction.Amount, distance };
-    }
-  }
-
-  const resolved = best ? best.date : expected;
-  resolved.setHours(0, 0, 0, 0);
-  return resolved;
-}
+import { payDateInMonth } from '../utils/dateUtils';
 
 export class DataAnalysisService implements IDataAnalysisService {
   private readonly _transactionInfoHandler: ITransactionInfoHandler;
@@ -137,21 +97,8 @@ export class DataAnalysisService implements IDataAnalysisService {
       return this.createReportAnalysis([], targetMonth, targetYear);
     }
 
-    const previousMonth = new Date(targetYear, targetMonth - 2, 1);
-    const reportMonth = new Date(targetYear, targetMonth - 1, 1);
-
-    const startDate = resolvePayDate(
-      transactions,
-      previousMonth.getFullYear(),
-      previousMonth.getMonth(),
-      payDays.previousMonth
-    );
-    const nextPayDate = resolvePayDate(
-      transactions,
-      reportMonth.getFullYear(),
-      reportMonth.getMonth(),
-      payDays.targetMonth
-    );
+    const startDate = payDateInMonth(targetYear, targetMonth - 2, payDays.previousMonth);
+    const nextPayDate = payDateInMonth(targetYear, targetMonth - 1, payDays.targetMonth);
     const endDate = new Date(nextPayDate.getTime() - 1);
 
     const transactionsInRange = transactions.filter(t => {

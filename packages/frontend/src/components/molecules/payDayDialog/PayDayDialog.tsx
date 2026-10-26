@@ -5,6 +5,7 @@ import {
   formatMonthLabel,
   formatLongDate,
   formatMonthName,
+  payDateInMonth,
 } from '@transaction-report/shared';
 import type { CyclePayDays } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
@@ -13,14 +14,9 @@ interface PayDayDialogProps {
   month: number;
   year: number;
   fileName: string;
-  initial: CyclePayDays;
+  initial: CyclePayDays | null;
   onConfirm: (payDays: CyclePayDays, bank: Bank) => void;
   onCancel: () => void;
-}
-
-function clampToMonth(year: number, monthIndex: number, day: number): Date {
-  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
-  return new Date(year, monthIndex, Math.min(day, lastDay));
 }
 
 function formatDay(date: Date): string {
@@ -35,16 +31,18 @@ export function PayDayDialog({
   onConfirm,
   onCancel,
 }: PayDayDialogProps) {
-  const [previousMonth, setPreviousMonth] = useState(initial.previousMonth);
-  const [targetMonth, setTargetMonth] = useState(initial.targetMonth);
+  const [previousInput, setPreviousInput] = useState(String(initial?.previousMonth ?? ''));
+  const [targetInput, setTargetInput] = useState(String(initial?.targetMonth ?? ''));
   const [bank, setBank] = useState<Bank>(Bank.FNB);
 
+  const previousMonth = Number(previousInput);
+  const targetMonth = Number(targetInput);
   const previousDate = new Date(year, month - 2, 1);
-  const start = clampToMonth(previousDate.getFullYear(), previousDate.getMonth(), previousMonth);
-  const nextPay = clampToMonth(year, month - 1, targetMonth);
+  const start = payDateInMonth(year, month - 2, previousMonth);
+  const nextPay = payDateInMonth(year, month - 1, targetMonth);
   const end = new Date(nextPay.getFullYear(), nextPay.getMonth(), nextPay.getDate() - 1);
 
-  const valid = (day: number) => day >= 1 && day <= 31;
+  const valid = (day: number) => Number.isInteger(day) && day >= 1 && day <= 31;
   const canConfirm = valid(previousMonth) && valid(targetMonth);
 
   return (
@@ -65,8 +63,8 @@ export function PayDayDialog({
           type="number"
           min={1}
           max={31}
-          value={previousMonth}
-          onChange={event => setPreviousMonth(Number(event.target.value))}
+          value={previousInput}
+          onChange={event => setPreviousInput(event.target.value)}
         />
       </label>
       <label className="modal-field">
@@ -75,8 +73,8 @@ export function PayDayDialog({
           type="number"
           min={1}
           max={31}
-          value={targetMonth}
-          onChange={event => setTargetMonth(Number(event.target.value))}
+          value={targetInput}
+          onChange={event => setTargetInput(event.target.value)}
         />
       </label>
 
@@ -86,7 +84,7 @@ export function PayDayDialog({
             Covering {formatDay(start)} → {formatDay(end)} from {fileName}
           </>
         ) : (
-          'Pay days must be between 1 and 31.'
+          'Enter both pay days (1–31).'
         )}
       </p>
 

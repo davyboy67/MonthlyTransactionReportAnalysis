@@ -163,6 +163,15 @@ describe('Dashboard API Routes', () => {
       expect(mockService.getPayDays).toHaveBeenCalledWith(USER_ID, 1, 2026);
     });
 
+    it('should return null when no pay days were saved for the month', async () => {
+      mockService.getPayDays.mockResolvedValue(null);
+
+      const response = await request(app).get('/api/v1/GetPayDays?month=1&year=2026');
+
+      expect(response.status).toBe(200);
+      expect(response.body).toBeNull();
+    });
+
     it('should return 400 when the month is out of range', async () => {
       const response = await request(app).get('/api/v1/GetPayDays?month=13&year=2026');
 

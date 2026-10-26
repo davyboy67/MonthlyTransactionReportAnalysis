@@ -54,7 +54,9 @@ export function Dashboard() {
     year: number;
     error: string | null;
   } | null>(null);
-  const [pending, setPending] = useState<{ file: File; payDays: CyclePayDays } | null>(null);
+  const [pending, setPending] = useState<{ file: File; payDays: CyclePayDays | null } | null>(
+    null
+  );
   const [uploadError, setUploadError] = useState<string | null>(null);
   // Bumped when a tab mutates the month's transactions, so the report below refetches.
   const [reportRefresh, setReportRefresh] = useState(0);
@@ -125,7 +127,7 @@ export function Dashboard() {
       const payDays = await apiClient.getPayDays(selectedMonth, selectedYear);
       setPending({ file, payDays });
     } catch {
-      setUploadError('Could not load your pay day settings. Refresh the page and try again.');
+      setUploadError("Could not load this month's pay dates. Refresh the page and try again.");
     }
   };
 
@@ -408,15 +410,17 @@ export function Dashboard() {
                     Invite someone
                   </button>
                 )}
-                <button
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setShowSettings(true);
-                  }}
-                >
-                  <Gear size={15} aria-hidden="true" />
-                  Settings
-                </button>
+                {profile?.canEmailReports && (
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowSettings(true);
+                    }}
+                  >
+                    <Gear size={15} aria-hidden="true" />
+                    Settings
+                  </button>
+                )}
                 <button onClick={() => apiClient.logout()}>
                   <SignOut size={15} aria-hidden="true" />
                   Log out
@@ -475,10 +479,8 @@ export function Dashboard() {
 
         {showSettings && profile && (
           <SettingsDialog
-            payDay={profile.payDay}
             canEmailReports={profile.canEmailReports}
             returnFocusTo={accountButtonRef}
-            onSaved={payDay => setProfile({ ...profile, payDay })}
             onClose={() => setShowSettings(false)}
           />
         )}

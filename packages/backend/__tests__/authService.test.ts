@@ -32,7 +32,6 @@ describe('AuthService', () => {
     last_name: 'User',
     email: 'admin',
     password_hash: 'hashed-admin',
-    pay_day: 26,
     is_active: true,
     deletion_requested_at: null,
   };
@@ -65,7 +64,6 @@ describe('AuthService', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
@@ -164,7 +162,6 @@ describe('AuthService', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,

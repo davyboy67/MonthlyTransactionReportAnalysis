@@ -19,6 +19,7 @@ DELETE FROM transaction WHERE user_id = 2;
 DELETE FROM budget_category WHERE budget_id IN (SELECT budget_id FROM budget WHERE user_id = 2);
 DELETE FROM budget WHERE user_id = 2;
 DELETE FROM reportanalysis WHERE user_id = 2;
+DELETE FROM user_pay_day WHERE user_id = 2;
 
 -- 2. One report per month (totals filled in at step 4) ------------------------
 INSERT INTO reportanalysis (user_id, report_date, total_income, total_expenses, total_savings)
@@ -28,6 +29,17 @@ VALUES
   (2, '2026-03-31', 0, 0, 0),
   (2, '2026-04-30', 0, 0, 0),
   (2, '2026-05-31', 0, 0, 0);
+
+-- The demo transactions follow calendar months, so each cycle runs from the last day
+-- of the previous month (31, capped to the month's length) to the day before the
+-- current month's last day.
+INSERT INTO user_pay_day (user_id, pay_month, previous_pay_day, current_pay_day)
+VALUES
+  (2, '2026-01-01', 31, 31),
+  (2, '2026-02-01', 31, 31),
+  (2, '2026-03-01', 31, 31),
+  (2, '2026-04-01', 31, 31),
+  (2, '2026-05-01', 31, 31);
 
 -- 3. Transactions, linked to each month's report by report_date --------------
 -- January
@@ -64,7 +76,7 @@ CROSS JOIN (VALUES
   ('2026-02-20'::date, 'Netflix + Spotify',             448.00, 'Subscriptions',  'Netflix',          'Expense'),
   ('2026-02-24'::date, 'Takealot Order',               2150.00, 'Shopping',       'Takealot',         'Expense'),
   ('2026-02-26'::date, 'Discovery Insurance',          1980.00, 'Insurance',      'Discovery',        'Expense'),
-  ('2026-02-28'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
+  ('2026-02-27'::date, 'Monthly Account Fee',            65.00, 'Fees',           'FNB',              'Expense'),
   ('2026-02-25'::date, 'Transfer to Allan Gray',       6500.00, 'Savings',        'Allan Gray',       'Savings')
 ) AS v(date, description, amount, category, merchant, type)
 WHERE r.user_id = 2 AND r.report_date = '2026-02-28';

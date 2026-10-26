@@ -65,7 +65,6 @@ export interface UserProfile {
   userId: number;
   firstName: string;
   lastName: string;
-  payDay: number;
   isOwner: boolean;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
@@ -149,10 +148,6 @@ export const apiClient = {
       throw error;
     }
   },
-  updateSettings: async (payDay: number): Promise<UserProfile> => {
-    const response = await api.put('/Settings', { payDay });
-    return response.data.user;
-  },
   emailReport: async (month: number, year: number): Promise<void> => {
     await api.post('/EmailReport', { month, year });
   },
@@ -164,7 +159,7 @@ export const apiClient = {
     const response = await api.put('/ReportConfig', config);
     return response.data;
   },
-  getPayDays: async (month: number, year: number): Promise<CyclePayDays> => {
+  getPayDays: async (month: number, year: number): Promise<CyclePayDays | null> => {
     const response = await api.get('/GetPayDays', { params: { month, year } });
     return response.data;
   },

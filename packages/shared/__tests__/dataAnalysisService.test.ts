@@ -3,6 +3,7 @@ import { ITransactionInfoHandler } from "../src/utils/ITransactionInfoHandler";
 import { ITransaction, TransactionType } from "../src/models/ITransaction";
 import { apiClient } from "../src/services/apiClient";
 import { NoTransactionsInPeriodError } from "../src/requestResponseModels/errorModels";
+import { payDateInMonth } from "../src/utils/dateUtils";
 
 jest.mock("../src/services/apiClient", () => ({
   apiClient: {
@@ -343,49 +344,38 @@ describe("DataAnalysisService", () => {
     });
   });
 
-  describe("pay date detection", () => {
+  describe("declared pay dates are hard boundaries", () => {
     const salary = (date: Date, amount = 30000): ITransaction =>
       makeTransaction({ Date: date, Amount: amount, Description: "SALARY" });
 
-    it("should anchor the cycle on a credit landing within two days of the declared day", async () => {
+    it("should exclude a salary that lands before the declared pay day", async () => {
       const service = new DataAnalysisService(mockHandler, false);
-      // Declared the 26th, actually paid the 24th; 25 Jan then falls inside the cycle.
-      const paid = salary(new Date(2026, 0, 24));
+      mockHandler.resolveCategory.mockImplementation(t =>
+        t.Type === TransactionType.Income ? "Income" : "Groceries",
+      );
+      const earlySalary = salary(new Date(2026, 0, 24));
       const spend = makeTransaction({ Date: new Date(2026, 0, 25), Amount: -1000 });
-
-      const result = await service.analyseTransactions(2, 2026, [paid, spend], PAY_26);
-
-      expect(result.TotalExpenses).toBe(1000);
-    });
-
-    it("should ignore a credit outside the tolerance", async () => {
-      const service = new DataAnalysisService(mockHandler, false);
-      // A large credit on the 20th is not pay, so the cycle still opens on the 26th.
-      const windfall = salary(new Date(2026, 0, 20), 99999);
-      const spend = makeTransaction({ Date: new Date(2026, 0, 25), Amount: -1000 });
-      const anchor = makeTransaction({ Date: new Date(2026, 1, 10), Amount: -10 });
-
-      const result = await service.analyseTransactions(2, 2026, [windfall, spend, anchor], PAY_26);
-
-      expect(result.TotalExpenses).toBe(10);
-    });
-
-    it("should pick the largest credit when several land in the window", async () => {
-      const service = new DataAnalysisService(mockHandler, false);
-      const small = salary(new Date(2026, 0, 24), 500);
-      const actualPay = salary(new Date(2026, 0, 27), 30000);
-      const spend = makeTransaction({ Date: new Date(2026, 0, 26), Amount: -1000 });
       const anchor = makeTransaction({ Date: new Date(2026, 1, 10), Amount: -10 });
 
       const result = await service.analyseTransactions(
         2,
         2026,
-        [small, actualPay, spend, anchor],
+        [earlySalary, spend, anchor],
         PAY_26,
       );
 
-      // Cycle opens on the 27th, so the 26th belongs to the previous month.
+      expect(result.TotalIncome).toBe(0);
       expect(result.TotalExpenses).toBe(10);
+    });
+
+    it("should not move the start to a credit after the declared pay day", async () => {
+      const service = new DataAnalysisService(mockHandler, false);
+      const lateSalary = salary(new Date(2026, 0, 27));
+      const spend = makeTransaction({ Date: new Date(2026, 0, 26), Amount: -1000 });
+
+      const result = await service.analyseTransactions(2, 2026, [lateSalary, spend], PAY_26);
+
+      expect(result.TotalExpenses).toBe(1000);
     });
 
     it("should clamp a pay day beyond the end of a short month", async () => {
@@ -401,18 +391,15 @@ describe("DataAnalysisService", () => {
       expect(result.TotalExpenses).toBe(1000);
     });
 
-    it("should find a credit across a month boundary for a pay day near the 1st", async () => {
-      const service = new DataAnalysisService(mockHandler, false);
-      // Declared the 1st of February, actually paid 30 January.
-      const paid = salary(new Date(2026, 0, 30));
-      const spend = makeTransaction({ Date: new Date(2026, 0, 31), Amount: -1000 });
+  });
 
-      const result = await service.analyseTransactions(3, 2026, [paid, spend], {
-        previousMonth: 1,
-        targetMonth: 1,
-      });
+  describe("payDateInMonth", () => {
+    it("should cap a pay day at the end of a short month", () => {
+      expect(payDateInMonth(2026, 1, 31)).toEqual(new Date(2026, 1, 28));
+    });
 
-      expect(result.TotalExpenses).toBe(1000);
+    it("should roll a month index before January into December of the previous year", () => {
+      expect(payDateInMonth(2026, -1, 26)).toEqual(new Date(2025, 11, 26));
     });
   });
 

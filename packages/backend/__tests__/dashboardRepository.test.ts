@@ -243,6 +243,33 @@ describe('DashboardRepository', () => {
     });
   });
 
+  describe('resolvePayDays', () => {
+    it("should return the month's saved previous and current pay days", async () => {
+      mockDataSource.query.mockResolvedValue([{ previous_pay_day: 24, current_pay_day: 26 }]);
+
+      const payDays = await repository.resolvePayDays(USER_ID, 5, 2026);
+
+      expect(payDays).toEqual({ previousMonth: 24, targetMonth: 26 });
+      expect(mockDataSource.query.mock.calls[0][1]).toEqual([USER_ID, '2026-05-01']);
+    });
+
+    it('should return null when no pay days were saved for the month', async () => {
+      mockDataSource.query.mockResolvedValue([]);
+
+      expect(await repository.resolvePayDays(USER_ID, 5, 2026)).toBeNull();
+    });
+  });
+
+  describe('savePayDays', () => {
+    it("should upsert one row for the report month with both of the cycle's pay days", async () => {
+      await repository.savePayDays(USER_ID, 5, 2026, { previousMonth: 24, targetMonth: 26 });
+
+      const [sql, params] = mockDataSource.query.mock.calls[0];
+      expect(sql).toContain('previous_pay_day, current_pay_day');
+      expect(params).toEqual([USER_ID, '2026-05-01', 24, 26]);
+    });
+  });
+
   describe('getTransactionsByIds', () => {
     it('should scope the lookup to the user', async () => {
       mockTransactionRepo.find.mockResolvedValue([

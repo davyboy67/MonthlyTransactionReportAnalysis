@@ -22,7 +22,6 @@ export interface CreatedUser {
   userId: number;
   firstName: string;
   lastName: string;
-  payDay: number;
 }
 
 export interface IUserInviteRepository {
@@ -106,7 +105,7 @@ export class UserInviteRepository implements IUserInviteRepository {
        )
        INSERT INTO users (first_name, last_name, email, password_hash)
        SELECT first_name, last_name, email, $2 FROM claimed
-       RETURNING user_id, first_name, last_name, pay_day`,
+       RETURNING user_id, first_name, last_name`,
       [tokenHash, passwordHash]
     );
 
@@ -118,7 +117,6 @@ export class UserInviteRepository implements IUserInviteRepository {
       userId: Number(rows[0].user_id),
       firstName: rows[0].first_name.trim(),
       lastName: rows[0].last_name.trim(),
-      payDay: Number(rows[0].pay_day),
     };
   }
 }

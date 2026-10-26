@@ -21,7 +21,7 @@ const TEST_SECRET = 'test-secret';
 describe('Auth API Routes', () => {
   let app: express.Application;
   let mockAuthService: jest.Mocked<
-    Pick<AuthService, 'login' | 'getProfile' | 'updatePayDay' | 'requestDeletion' | 'reactivate'>
+    Pick<AuthService, 'login' | 'getProfile' | 'requestDeletion' | 'reactivate'>
   >;
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
@@ -30,7 +30,6 @@ describe('Auth API Routes', () => {
     mockAuthService = {
       login: jest.fn(),
       getProfile: jest.fn(),
-      updatePayDay: jest.fn(),
       requestDeletion: jest.fn(),
       reactivate: jest.fn(),
     };
@@ -48,7 +47,7 @@ describe('Auth API Routes', () => {
     it('should return 200 with the token and user on success', async () => {
       mockAuthService.login.mockResolvedValue({
         token: 'signed.jwt',
-        user: { userId: 2, firstName: 'Demo', lastName: 'User', payDay: 26, isOwner: false, canDeleteAccount: false, canEmailReports: false },
+        user: { userId: 2, firstName: 'Demo', lastName: 'User', isOwner: false, canDeleteAccount: false, canEmailReports: false },
       });
 
       const response = await request(app)
@@ -61,7 +60,6 @@ describe('Auth API Routes', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
@@ -132,7 +130,6 @@ describe('Auth API Routes', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
@@ -147,7 +144,6 @@ describe('Auth API Routes', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        payDay: 26,
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
@@ -164,48 +160,6 @@ describe('Auth API Routes', () => {
 
       expect(response.status).toBe(404);
       expect(response.body.error).toBe('User not found');
-    });
-  });
-
-  describe('PUT /Settings', () => {
-    const token = () => jwt.sign({ userId: 2 }, TEST_SECRET, { expiresIn: '7d' });
-
-    it('should return 401 without an Authorization header', async () => {
-      const response = await request(app).put('/api/v1/Settings').send({ payDay: 20 });
-
-      expect(response.status).toBe(401);
-      expect(mockAuthService.updatePayDay).not.toHaveBeenCalled();
-    });
-
-    it('should update the pay day and return the refreshed profile', async () => {
-      mockAuthService.updatePayDay.mockResolvedValue({
-        userId: 2,
-        firstName: 'Demo',
-        lastName: 'User',
-        payDay: 20,
-        isOwner: false,
-        canDeleteAccount: false,
-        canEmailReports: false,
-      });
-
-      const response = await request(app)
-        .put('/api/v1/Settings')
-        .set('Authorization', `Bearer ${token()}`)
-        .send({ payDay: 20 });
-
-      expect(response.status).toBe(200);
-      expect(response.body.user.payDay).toBe(20);
-      expect(mockAuthService.updatePayDay).toHaveBeenCalledWith(2, 20);
-    });
-
-    it('should return 400 when the pay day is out of range', async () => {
-      const response = await request(app)
-        .put('/api/v1/Settings')
-        .set('Authorization', `Bearer ${token()}`)
-        .send({ payDay: 32 });
-
-      expect(response.status).toBe(400);
-      expect(mockAuthService.updatePayDay).not.toHaveBeenCalled();
     });
   });
 
@@ -244,7 +198,6 @@ describe('Auth API Routes', () => {
           userId: 5,
           firstName: 'Bob',
           lastName: 'Smith',
-          payDay: 26,
           isOwner: false,
           canDeleteAccount: true,
           canEmailReports: true,

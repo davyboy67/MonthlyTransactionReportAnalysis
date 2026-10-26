@@ -1,7 +1,6 @@
 import { Repository, DataSource, In } from 'typeorm';
 import { ReportAnalysis as ReportAnalysisEntity } from '../entities/ReportAnalysis';
 import { Transaction as TransactionEntity } from '../entities/Transaction';
-import { Users } from '../entities/Users';
 import {
   IReportAnalysis,
   ICategorySummary,
@@ -9,7 +8,6 @@ import {
   TransactionType,
   ReportNotSavedError,
   CyclePayDays,
-  DEFAULT_PAY_DAY,
 } from '@transaction-report/shared';
 
 export interface TransactionRow {
@@ -43,7 +41,7 @@ export interface IDashboardRepository {
     reportIds?: number[]
   ): Promise<void>;
   getTransactionsByIds(userId: number, ids: number[]): Promise<TransactionRow[]>;
-  resolvePayDays(userId: number, month: number, year: number): Promise<CyclePayDays>;
+  resolvePayDays(userId: number, month: number, year: number): Promise<CyclePayDays | null>;
   savePayDays(
     userId: number,
     month: number,
@@ -56,33 +54,31 @@ export class DashboardRepository implements IDashboardRepository {
   private dataSource: DataSource;
   private reportAnalysisRepository: Repository<ReportAnalysisEntity>;
   private transactionRepository: Repository<TransactionEntity>;
-  private usersRepository: Repository<Users>;
 
   constructor(dataSource: DataSource) {
     this.dataSource = dataSource;
     this.reportAnalysisRepository = dataSource.getRepository(ReportAnalysisEntity);
     this.transactionRepository = dataSource.getRepository(TransactionEntity);
-    this.usersRepository = dataSource.getRepository(Users);
   }
 
-  async resolvePayDays(userId: number, month: number, year: number): Promise<CyclePayDays> {
-    const previous = monthKey(year, month - 1);
-    const target = monthKey(year, month);
+  async resolvePayDays(
+    userId: number,
+    month: number,
+    year: number
+  ): Promise<CyclePayDays | null> {
+    const rows: Array<{ previous_pay_day: number; current_pay_day: number }> =
+      await this.dataSource.query(
+        `SELECT previous_pay_day, current_pay_day
+           FROM user_pay_day
+          WHERE user_id = $1 AND pay_month = $2`,
+        [userId, monthKey(year, month)]
+      );
 
-    const user = await this.usersRepository.findOne({ where: { user_id: userId } });
-    const fallback = user?.pay_day ?? DEFAULT_PAY_DAY;
+    if (!rows[0]) return null;
 
-    const rows: Array<{ pay_month: string; pay_day: number }> = await this.dataSource.query(
-      `SELECT to_char(pay_month, 'YYYY-MM-DD') AS pay_month, pay_day
-         FROM user_pay_day
-        WHERE user_id = $1 AND pay_month = ANY($2::date[])`,
-      [userId, [previous, target]]
-    );
-
-    const byMonth = new Map(rows.map(r => [r.pay_month, Number(r.pay_day)]));
     return {
-      previousMonth: byMonth.get(previous) ?? fallback,
-      targetMonth: byMonth.get(target) ?? fallback,
+      previousMonth: Number(rows[0].previous_pay_day),
+      targetMonth: Number(rows[0].current_pay_day),
     };
   }
 
@@ -93,16 +89,12 @@ export class DashboardRepository implements IDashboardRepository {
     payDays: CyclePayDays
   ): Promise<void> {
     await this.dataSource.query(
-      `INSERT INTO user_pay_day (user_id, pay_month, pay_day)
-       VALUES ($1, $2, $3), ($1, $4, $5)
-       ON CONFLICT (user_id, pay_month) DO UPDATE SET pay_day = EXCLUDED.pay_day`,
-      [
-        userId,
-        monthKey(year, month - 1),
-        payDays.previousMonth,
-        monthKey(year, month),
-        payDays.targetMonth,
-      ]
+      `INSERT INTO user_pay_day (user_id, pay_month, previous_pay_day, current_pay_day)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, pay_month) DO UPDATE
+         SET previous_pay_day = EXCLUDED.previous_pay_day,
+             current_pay_day = EXCLUDED.current_pay_day`,
+      [userId, monthKey(year, month), payDays.previousMonth, payDays.targetMonth]
     );
   }
 

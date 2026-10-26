@@ -90,8 +90,8 @@ describe("bank statements through the analysis pipeline", () => {
         const transactions = await transactionsFrom(STANDARD_BANK_FILE, Bank.StandardBank);
 
         const report = await analysis.analyseTransactions(8, 2026, transactions, {
-            previousMonth: 26,
-            targetMonth: 26,
+            previousMonth: 24,
+            targetMonth: 25,
         });
 
         expect(report.TotalIncome).toBe(29377.22);

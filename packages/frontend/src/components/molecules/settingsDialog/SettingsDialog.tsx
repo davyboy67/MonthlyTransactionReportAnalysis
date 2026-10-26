@@ -6,20 +6,11 @@ import './SettingsDialog.css';
 
 interface SettingsDialogProps {
   returnFocusTo?: React.RefObject<HTMLElement | null>;
-  payDay: number;
   canEmailReports: boolean;
-  onSaved: (payDay: number) => void;
   onClose: () => void;
 }
 
-export function SettingsDialog({
-  payDay,
-  canEmailReports,
-  onSaved,
-  onClose,
-  returnFocusTo,
-}: SettingsDialogProps) {
-  const [value, setValue] = useState(payDay);
+export function SettingsDialog({ canEmailReports, onClose, returnFocusTo }: SettingsDialogProps) {
   const [savedReportConfig, setSavedReportConfig] = useState<ReportConfig | null>(null);
   const [reportConfig, setReportConfig] = useState<ReportConfig | null>(null);
   const [loadingReportConfig, setLoadingReportConfig] = useState(canEmailReports);
@@ -47,7 +38,6 @@ export function SettingsDialog({
     };
   }, [canEmailReports]);
 
-  const valid = value >= 1 && value <= 31;
   const reportConfigChanged =
     reportConfig?.autoSend !== savedReportConfig?.autoSend ||
     reportConfig?.sendPeriod !== savedReportConfig?.sendPeriod;
@@ -56,8 +46,6 @@ export function SettingsDialog({
     setSaving(true);
     setError(null);
     try {
-      const profile = await apiClient.updateSettings(value);
-      onSaved(profile.payDay);
       if (reportConfig && reportConfigChanged) {
         await apiClient.updateReportConfig(reportConfig);
       }
@@ -70,19 +58,6 @@ export function SettingsDialog({
 
   return (
     <Modal title="Settings" onClose={onClose} returnFocusTo={returnFocusTo}>
-      <label className="modal-field">
-        <span>Pay day of the month</span>
-        <input
-          type="number"
-          min={1}
-          max={31}
-          value={value}
-          onChange={event => setValue(Number(event.target.value))}
-        />
-      </label>
-
-      <p className="modal-note">Used as the default when a month has no pay day of its own.</p>
-
       {reportConfig && (
         <div className="settings-dialog__reports">
           <label className="modal-field">
@@ -135,7 +110,7 @@ export function SettingsDialog({
         <button
           className="tab-primary-btn"
           onClick={handleSave}
-          disabled={!valid || saving || loadingReportConfig}
+          disabled={saving || loadingReportConfig}
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
