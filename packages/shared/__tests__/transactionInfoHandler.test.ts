@@ -17,6 +17,7 @@ describe("TransactionInfoHandler", () => {
       { pattern: "checkershyper", merchantName: "Checkers" },
       { pattern: "new uber eats", merchantName: "Uber Eats" },
       { pattern: "credit", merchantName: "Credit Payments" },
+      { pattern: "parkin", merchantName: "Parking" },
     ],
     defaultCategories: new Map([
       ["Checkers", "Groceries"],
@@ -25,6 +26,7 @@ describe("TransactionInfoHandler", () => {
       ["Uber Eats", "Dining Out"],
       ["Uber", "Transport"],
       ["Credit Payments", "Credit Payments"],
+      ["Parking", "Parking"],
       // FNB deliberately absent: a bank does not determine the category.
     ]),
   };
@@ -146,9 +148,27 @@ describe("TransactionInfoHandler", () => {
 
     // Scan vocabulary is the merchant defaults, foreign-keyed to the category table.
     it("should only ever scan for categories that exist", () => {
-      const tx = makeTx({ Merchant: "", Description: "parking fee sandton city" });
+      const tx = makeTx({ Merchant: "", Description: "gardening service sandton city" });
 
       expect(handler.resolveCategory(tx)).toBe("Miscellaneous");
     });
+
+    it.each(["SANDTON CITY PARKIN", "Parking Fee 412752*0000 17 DEC", "PARKING ROSEBANK MALL"])(
+      "should categorise '%s' as Parking",
+      description => {
+        const tx = makeTx({ Description: description, Merchant: handler.resolveMerchant(description) });
+
+        expect(handler.resolveCategory(tx)).toBe("Parking");
+      },
+    );
+
+    it.each(["SPAR PARKHURST", "HYDE PARK CORNER CAFE"])(
+      "should not categorise the place name in '%s' as Parking",
+      description => {
+        const tx = makeTx({ Description: description, Merchant: handler.resolveMerchant(description) });
+
+        expect(handler.resolveCategory(tx)).not.toBe("Parking");
+      },
+    );
   });
 });

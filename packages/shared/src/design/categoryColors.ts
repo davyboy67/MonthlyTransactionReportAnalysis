@@ -10,15 +10,15 @@ import { THEME, type ThemeName } from './tokens';
  * `packages/backend/src/database/migrations/004_create_reference_tables.sql`.
  * Indices point into `THEME[theme].palette`.
  *
- * 14 categories over 8 hues means collisions are unavoidable, so the
+ * 15 categories over 8 hues means collisions are unavoidable, so the
  * assignment is ordered by how likely a category is to appear in the Top-5
  * spending chart, which is the only view that shows several categories at once.
  * The eight categories most likely to land in a top five each get their own
- * hue. The remaining six double up, paired with a partner they are unlikely to
+ * hue. The remaining seven double up, paired with a partner they are unlikely to
  * appear alongside: Income and Savings are filtered out of that chart entirely,
- * and Education, Fees and Miscellaneous are low-volume for most months.
+ * and Education, Fees, Parking and Miscellaneous are low-volume for most months.
  *
- * If a chart is ever added that plots all 14 at once, it needs a second visual
+ * If a chart is ever added that plots all 15 at once, it needs a second visual
  * dimension (dash or fill pattern), not more hues.
  */
 const CATEGORY_PALETTE_INDEX: Readonly<Record<string, number>> = {
@@ -36,6 +36,7 @@ const CATEGORY_PALETTE_INDEX: Readonly<Record<string, number>> = {
   Subscriptions: 1,
   Education: 2,
   Fees: 3,
+  Parking: 4,
   Miscellaneous: 7,
   Savings: 0,
   Income: 0,
