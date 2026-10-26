@@ -6,6 +6,7 @@ import { CategorySummary } from '../../organisms/categorySummary';
 import { MonthlyOverview } from '../../organisms/monthlyOverview';
 import { TopCategories } from '../../organisms/topCategories/TopCategories';
 import { IncomeBreakdown } from '../../organisms/incomeBreakdown/IncomeBreakdown';
+import { DrawdownChart } from '../../organisms/drawdownChart/DrawdownChart';
 import { FileUpload } from '../../molecules/fileUpload/fileUpload';
 import { MetricCards } from '../../molecules/metricComponents/MetricCards';
 import { Tabs } from '../../atoms/tabs/Tabs';
@@ -226,6 +227,7 @@ export function Dashboard() {
             <ChartSkeleton />
             <ChartSkeleton />
           </div>
+          <ChartSkeleton />
         </>
       );
     }
@@ -344,6 +346,8 @@ export function Dashboard() {
             <CategorySummary summaries={categorySummaries} />
           </Surface>
         </div>
+
+        <DrawdownChart report={reportAnalysis} month={selectedMonth} year={selectedYear} />
 
         <IncomeBreakdown sources={incomeSources} />
 

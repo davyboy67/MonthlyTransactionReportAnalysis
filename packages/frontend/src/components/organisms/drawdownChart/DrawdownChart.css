@@ -1,0 +1,17 @@
+.drawdown-tooltip {
+  padding: var(--space-2) var(--space-3);
+}
+
+.drawdown-tooltip p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawdown-tooltip__date {
+  margin-bottom: var(--space-1);
+}
+
+.drawdown-tooltip__milestone {
+  margin-top: var(--space-1);
+  font-weight: var(--weight-semibold);
+}

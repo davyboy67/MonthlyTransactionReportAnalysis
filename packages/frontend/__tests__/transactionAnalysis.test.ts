@@ -1,4 +1,4 @@
-import { getIncomeSources, getTopCategories } from "../src/utils/transactionAnalysis";
+import { getDrawdown, getIncomeSources, getTopCategories } from "../src/utils/transactionAnalysis";
 import { ICategorySummary, ITransaction, TransactionType } from "@transaction-report/shared";
 
 const makeTransaction = (overrides: Partial<ITransaction> = {}): ITransaction => ({
@@ -106,6 +106,113 @@ describe("getIncomeSources", () => {
     // both lists are sorted by amount descending
     expect(sources[0].topTransactions[0].amount).toBe(7);
     expect(sources[0].allTransactions[6].amount).toBe(1);
+  });
+});
+
+describe("getDrawdown", () => {
+  const PREVIOUS_PAY_DATE = new Date(2026, 0, 26);
+  const NEXT_PAY_DATE = new Date(2026, 1, 25);
+  const salary = makeTransaction({ Date: new Date(2026, 0, 26), Amount: 1000 });
+  const expense = (day: Date, amount: number) =>
+    makeTransaction({ Date: day, Amount: amount, Type: TransactionType.Expense });
+
+  const AFTER_CYCLE = new Date(2026, 2, 1);
+  const MID_CYCLE = new Date(2026, 1, 3);
+
+  const drawdown = (transactions: ITransaction[], totalIncome = 1000, today = AFTER_CYCLE) =>
+    getDrawdown(
+      [makeSummary("All", 0, transactions)],
+      totalIncome,
+      PREVIOUS_PAY_DATE,
+      NEXT_PAY_DATE,
+      today,
+    );
+
+  const pointOn = (points: ReturnType<typeof drawdown>, day: Date) =>
+    points.find(p => p.date.getTime() === day.getTime());
+
+  it("has one point per day from the previous pay date to the day before the next", () => {
+    const points = drawdown([salary]);
+
+    expect(points).toHaveLength(30);
+    expect(points[0].date).toEqual(new Date(2026, 0, 26));
+    expect(points[29].date).toEqual(new Date(2026, 1, 24));
+  });
+
+  it("accumulates expenses and savings but not income", () => {
+    const points = drawdown([
+      salary,
+      expense(new Date(2026, 0, 27), 100),
+      makeTransaction({ Date: new Date(2026, 0, 28), Amount: 50, Type: TransactionType.Savings }),
+      makeTransaction({ Date: new Date(2026, 0, 28), Amount: 500, Type: TransactionType.Income }),
+    ]);
+
+    expect(pointOn(points, new Date(2026, 0, 26))?.spent).toBe(0);
+    expect(pointOn(points, new Date(2026, 0, 27))?.spent).toBe(100);
+    expect(pointOn(points, new Date(2026, 0, 28))?.spent).toBe(150);
+    expect(pointOn(points, new Date(2026, 0, 28))?.remaining).toBe(850);
+  });
+
+  it("marks each spending milestone on the first day it is reached", () => {
+    const points = drawdown([
+      salary,
+      expense(new Date(2026, 0, 27), 200),
+      expense(new Date(2026, 0, 28), 100),
+      expense(new Date(2026, 0, 30), 400),
+    ]);
+
+    expect(pointOn(points, new Date(2026, 0, 27))?.milestones).toEqual([]);
+    expect(pointOn(points, new Date(2026, 0, 28))?.milestones).toEqual([
+      { kind: "spent", percentOfIncome: 25 },
+    ]);
+    expect(pointOn(points, new Date(2026, 0, 30))?.milestones).toEqual([
+      { kind: "spent", percentOfIncome: 50 },
+    ]);
+  });
+
+  it("leaves out milestones that are never reached", () => {
+    const points = drawdown([salary, expense(new Date(2026, 1, 20), 600)]);
+
+    const percents = points.flatMap(p => p.milestones).filter(m => m.kind === "spent");
+    expect(percents.map(m => m.percentOfIncome)).toEqual([25, 50]);
+  });
+
+  it("marks the halfway day with the share of income used by then", () => {
+    const points = drawdown([
+      salary,
+      expense(new Date(2026, 0, 27), 100),
+      expense(new Date(2026, 1, 20), 100),
+    ]);
+
+    expect(pointOn(points, new Date(2026, 1, 10))?.milestones).toEqual([
+      { kind: "halfway", percentOfIncome: 10 },
+    ]);
+  });
+
+  it("stops the line after the last transaction while the cycle is still running", () => {
+    const points = drawdown([salary, expense(new Date(2026, 1, 1), 100)], 1000, MID_CYCLE);
+
+    expect(points).toHaveLength(30);
+    expect(pointOn(points, new Date(2026, 1, 1))?.spent).toBe(100);
+    expect(pointOn(points, new Date(2026, 1, 2))?.spent).toBeNull();
+    expect(pointOn(points, new Date(2026, 1, 2))?.remaining).toBeNull();
+    expect(points.flatMap(p => p.milestones).some(m => m.kind === "halfway")).toBe(false);
+  });
+
+  it("draws a finished cycle to its end, carrying the total over days with no spending", () => {
+    const points = drawdown([salary, expense(new Date(2026, 1, 1), 100)]);
+
+    expect(points[29].spent).toBe(100);
+    expect(points[29].remaining).toBe(900);
+    expect(pointOn(points, new Date(2026, 1, 10))?.milestones).toEqual([
+      { kind: "halfway", percentOfIncome: 10 },
+    ]);
+  });
+
+  it("has no milestones when there is no income", () => {
+    const points = drawdown([expense(new Date(2026, 1, 20), 100)], 0);
+
+    expect(points.flatMap(p => p.milestones)).toEqual([]);
   });
 });
 
