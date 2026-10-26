@@ -30,6 +30,35 @@ async function createTransporter(): Promise<{ transport: nodemailer.Transporter;
   return { transport, user };
 }
 
+const FEEDBACK_RECIPIENT = 'davidoduntan2@gmail.com';
+
+export interface FeedbackSender {
+  userId: number;
+  name: string;
+  email: string;
+}
+
+// Plain text, so nothing the user typed can be rendered as markup.
+export async function sendFeedbackEmail(sender: FeedbackSender, message: string): Promise<void> {
+  const text = [
+    `From: ${sender.name} <${sender.email}>`,
+    `User id: ${sender.userId}`,
+    `Sent: ${new Date().toISOString()}`,
+    '',
+    message,
+  ].join('\n');
+
+  const { transport, user } = await createTransporter();
+
+  await transport.sendMail({
+    from: user,
+    to: FEEDBACK_RECIPIENT,
+    replyTo: sender.email,
+    subject: `Feedback from ${sender.name}`,
+    text,
+  });
+}
+
 export async function sendReportEmail(
   to: string,
   firstName: string,

@@ -68,6 +68,7 @@ export interface UserProfile {
   isOwner: boolean;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
+  canSendFeedback: boolean;
 }
 
 export interface LoginResponse {
@@ -150,6 +151,9 @@ export const apiClient = {
   },
   emailReport: async (month: number, year: number): Promise<void> => {
     await api.post('/EmailReport', { month, year });
+  },
+  submitFeedback: async (message: string): Promise<void> => {
+    await api.post('/SubmitFeedback', { message });
   },
   getReportConfig: async (): Promise<ReportConfig> => {
     const response = await api.get('/ReportConfig');

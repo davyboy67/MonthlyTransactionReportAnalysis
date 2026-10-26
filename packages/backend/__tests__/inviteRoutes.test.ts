@@ -151,7 +151,7 @@ describe('Invite API Routes', () => {
     it('should return 200 with a session token and the new user', async () => {
       mockInviteService.redeemInvite.mockResolvedValue({
         token: 'signed.jwt',
-        user: { userId: 5, firstName: 'Bob', lastName: 'Smith', isOwner: false, canDeleteAccount: true, canEmailReports: true },
+        user: { userId: 5, firstName: 'Bob', lastName: 'Smith', isOwner: false, canDeleteAccount: true, canEmailReports: true, canSendFeedback: true },
       });
 
       const response = await request(app)

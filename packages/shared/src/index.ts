@@ -29,6 +29,7 @@ export * from './utils/format';
 // Data
 export * from './data/categories';
 export * from './data/accountDeletion';
+export * from './data/feedback';
 
 // Design tokens
 export * from './design/tokens';

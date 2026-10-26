@@ -5,6 +5,7 @@ import {
   LoginResult,
   signToken,
   canEmailReports,
+  canSendFeedback,
   OWNER_USER_ID,
   UNDELETABLE_USER_IDS,
 } from './AuthService';
@@ -149,6 +150,7 @@ export class InviteService implements IInviteService {
         isOwner: created.userId === OWNER_USER_ID,
         canDeleteAccount: !UNDELETABLE_USER_IDS.includes(created.userId),
         canEmailReports: canEmailReports(created.userId),
+        canSendFeedback: canSendFeedback(created.userId),
       },
     };
   }

@@ -162,6 +162,7 @@ describe('InviteService', () => {
         isOwner: false,
         canDeleteAccount: true,
         canEmailReports: true,
+        canSendFeedback: true,
       });
     });
 

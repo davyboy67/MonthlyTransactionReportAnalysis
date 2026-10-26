@@ -16,12 +16,22 @@ import { PayDayDialog } from '../../molecules/payDayDialog/PayDayDialog';
 import { SettingsDialog } from '../../molecules/settingsDialog/SettingsDialog';
 import { InviteDialog } from '../../molecules/inviteDialog/InviteDialog';
 import { DeleteAccountDialog } from '../../molecules/deleteAccountDialog/DeleteAccountDialog';
+import { FeedbackDialog } from '../../molecules/feedbackDialog/FeedbackDialog';
+import { Toaster } from '../../atoms/toast/Toaster';
 import { useMonthSelection } from '../../../hooks/useMonthSelection';
 import { BudgetTab } from '../../organisms/budgetTab/BudgetTab';
 import { TrendAnalysisTab } from '../../organisms/trendAnalysisTab/TrendAnalysisTab';
 import { TransactionsTab } from '../../organisms/transactionsTab/TransactionsTab';
 import { getTopCategories, getIncomeSources } from '../../../utils/transactionAnalysis';
-import { CaretDown, EnvelopeSimple, Gear, SignOut, Trash, UserPlus } from '@phosphor-icons/react';
+import {
+  CaretDown,
+  ChatCircleText,
+  EnvelopeSimple,
+  Gear,
+  SignOut,
+  Trash,
+  UserPlus,
+} from '@phosphor-icons/react';
 import { ThemeControl } from '../../molecules/themeControl/ThemeControl';
 import { MetricRowSkeleton, ChartSkeleton } from '../../atoms/skeleton/Skeleton';
 import { useReveal } from '../../../hooks/useReveal';
@@ -49,6 +59,7 @@ export function Dashboard() {
   const [showSettings, setShowSettings] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [emailingReport, setEmailingReport] = useState(false);
   const [emailResult, setEmailResult] = useState<{
     month: number;
@@ -425,6 +436,17 @@ export function Dashboard() {
                     Settings
                   </button>
                 )}
+                {profile?.canSendFeedback && (
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setShowFeedback(true);
+                    }}
+                  >
+                    <ChatCircleText size={15} aria-hidden="true" />
+                    Send feedback
+                  </button>
+                )}
                 <button onClick={() => apiClient.logout()}>
                   <SignOut size={15} aria-hidden="true" />
                   Log out
@@ -492,7 +514,12 @@ export function Dashboard() {
         {showInvite && (
           <InviteDialog onClose={() => setShowInvite(false)} returnFocusTo={accountButtonRef} />
         )}
+
+        {showFeedback && (
+          <FeedbackDialog onClose={() => setShowFeedback(false)} returnFocusTo={accountButtonRef} />
+        )}
       </main>
+      <Toaster />
     </>
   );
 }

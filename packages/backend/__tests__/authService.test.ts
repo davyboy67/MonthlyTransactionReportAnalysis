@@ -67,6 +67,7 @@ describe('AuthService', () => {
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
+        canSendFeedback: false,
       });
     });
 
@@ -165,6 +166,7 @@ describe('AuthService', () => {
         isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
+        canSendFeedback: false,
       });
       expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { user_id: 2 } });
     });

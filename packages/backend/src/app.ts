@@ -19,6 +19,8 @@ import { createAuthRouter } from './routes/authRoutes';
 import { UserInviteRepository } from './repositories/userInviteRepository';
 import { InviteService } from './services/InviteService';
 import { createInviteRouter } from './routes/inviteRoutes';
+import { FeedbackService } from './services/FeedbackService';
+import { createFeedbackRouter } from './routes/feedbackRoutes';
 import { authenticate } from './middleware/authenticate';
 import {
   StatementExtractionService,
@@ -91,14 +93,24 @@ export async function createApp(): Promise<Application> {
   const inviteService = new InviteService(userInviteRepository);
   const inviteRouter = createInviteRouter(inviteService);
 
+  const feedbackService = new FeedbackService(AppDataSource);
+  const feedbackRouter = createFeedbackRouter(feedbackService);
+
   app.use('/api/v1', authRouter);
   app.use('/api/v1', inviteRouter);
   app.use('/:stage/api/v1', authRouter);
   app.use('/:stage/api/v1', inviteRouter);
 
   // One chain per prefix, so authenticate's account lookup runs once per request.
-  app.use('/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter);
-  app.use('/:stage/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter);
+  app.use('/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter, feedbackRouter);
+  app.use(
+    '/:stage/api/v1',
+    authenticate,
+    dashboardRouter,
+    budgetRouter,
+    reportRouter,
+    feedbackRouter
+  );
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
     console.error('Unhandled error:', err);

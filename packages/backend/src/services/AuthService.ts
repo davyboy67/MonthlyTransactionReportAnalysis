@@ -22,6 +22,7 @@ export interface UserProfile {
   isOwner: boolean;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
+  canSendFeedback: boolean;
 }
 
 export interface LoginResult {
@@ -79,6 +80,11 @@ export function canEmailReports(userId: number): boolean {
   return userId !== DEMO_USER_ID;
 }
 
+// Anyone can sign in to the demo account, so it would let anyone email the owner.
+export function canSendFeedback(userId: number): boolean {
+  return userId !== DEMO_USER_ID;
+}
+
 function retentionEndFor(requestedAt: Date | null): Date | null {
   if (!requestedAt) {
     return null;
@@ -96,6 +102,7 @@ function toProfile(user: Users): UserProfile {
     isOwner: user.user_id === OWNER_USER_ID,
     canDeleteAccount: !UNDELETABLE_USER_IDS.includes(user.user_id),
     canEmailReports: canEmailReports(user.user_id),
+    canSendFeedback: canSendFeedback(user.user_id),
   };
 }
 
