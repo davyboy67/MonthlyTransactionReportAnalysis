@@ -411,6 +411,7 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - **A failed report email logs the SMTP error code, not the error** — nodemailer's error lists the recipient's address, which would put every failing user's email into CloudWatch. `ReportEmailService` throws a `ReportEmailSendError` instead of the raw error.
 - **Protected routers are mounted as one chain per prefix** — each `app.use('/api/v1', authenticate, router)` runs `authenticate`'s `is_active` query again, so separate mounts cost budget routes two lookups and would have cost report routes three.
 - **AI-assisted categorisation was built and then removed** — it was never able to make a successful call (no credits), so its quality was unknown, while it carried batching, a timeout budget, a consent flag, a demo-account block and an SDK dependency. Revisit once the DB-backed rules show how big the remaining gap actually is.
+- **Report emails move from personal Gmail SMTP to Amazon SES, PDF still attached** (decided 2026-10-25, not yet built) — Gmail keeps every sent report, PDF included, in the `SENDER_EMAIL` account's Sent folder, where the account purge cannot reach it, and authenticates with a long-lived app password. SES keeps no mailbox, sends with the Lambda's IAM role instead of a password, signs with DKIM, and runs in `eu-central-1` alongside the rest of the stack, so it adds no new operator or country to disclose. Cost at this volume is cents a month; leave the dedicated IP and Virtual Deliverability Manager add-ons off. A notice-only email with an in-app PDF download was considered — it would keep financial data out of inboxes entirely — but was rejected in favour of the convenience of the report arriving in the inbox. The consequence to disclose: a user's own inbox keeps the reports they were sent, and deleting the account cannot erase those.
 - **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
 
 ---
@@ -445,10 +446,11 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
       and emailed to you" as erased. Since migration 009 no PDF is stored at all, and any user can
       now receive reports, so the recipient's inbox and the `SENDER_EMAIL` account's Sent folder hold
       the only copies. Rewording is deferred until the email address changes are made.
-- [ ] **Research: Gmail keeps a copy of every report email.** Everything sent through
+- [ ] **Switch report emails from Gmail SMTP to Amazon SES** (decision in §11). Everything sent through
       `smtp.gmail.com`, PDF included, stays in the `SENDER_EMAIL` account's Sent folder, which the
-      purge cannot reach. Now that any user can receive reports, that mailbox holds every user's.
-      Research into how to handle this will be done.
+      purge cannot reach. To do: verify a sending domain in SES `eu-central-1` (DKIM records), request
+      production access, send via the Lambda's IAM role, retire `SENDER_EMAIL_PASS`, then delete the
+      reports already in the Gmail Sent folder.
 - [ ] **Scheduled reports run in one invocation per period.** With a 30 s timeout and 4–8 s per
       send, one run fits a handful of users; a timeout is retried by Lambda, and the retry skips
       anyone already claimed. Two cheap savings per send if it gets tight: load the month's report
