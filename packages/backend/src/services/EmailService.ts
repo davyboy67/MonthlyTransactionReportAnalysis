@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { formatMonthLabel, THEME } from '@transaction-report/shared';
+import type { FeedbackSender } from '../repositories/feedbackRepository';
 
 async function getSecret(envKey: string, account: string): Promise<string> {
   if (process.env[envKey]) return process.env[envKey]!;
@@ -32,17 +33,14 @@ async function createTransporter(): Promise<{ transport: nodemailer.Transporter;
 
 const FEEDBACK_RECIPIENT = 'davidoduntan2@gmail.com';
 
-export interface FeedbackSender {
-  userId: number;
-  name: string;
-  email: string;
-}
-
-// Plain text, so nothing the user typed can be rendered as markup.
-export async function sendFeedbackEmail(sender: FeedbackSender, message: string): Promise<void> {
-  const text = [
+export async function sendFeedbackEmail(
+  userId: number,
+  sender: FeedbackSender,
+  message: string
+): Promise<void> {
+  const plainTextBody = [
     `From: ${sender.name} <${sender.email}>`,
-    `User id: ${sender.userId}`,
+    `User id: ${userId}`,
     `Sent: ${new Date().toISOString()}`,
     '',
     message,
@@ -55,7 +53,7 @@ export async function sendFeedbackEmail(sender: FeedbackSender, message: string)
     to: FEEDBACK_RECIPIENT,
     replyTo: sender.email,
     subject: `Feedback from ${sender.name}`,
-    text,
+    text: plainTextBody,
   });
 }
 

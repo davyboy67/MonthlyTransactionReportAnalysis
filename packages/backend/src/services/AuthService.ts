@@ -75,15 +75,14 @@ export const DEMO_USER_ID = 2;
 // public login.
 export const UNDELETABLE_USER_IDS = [OWNER_USER_ID, DEMO_USER_ID];
 
-// The demo account's email is "admin", and anyone can sign in to it.
-export function canEmailReports(userId: number): boolean {
+// The demo account's email is "admin", and anyone can sign in to it, so it can neither receive
+// email nor be trusted to send any.
+function canUseEmail(userId: number): boolean {
   return userId !== DEMO_USER_ID;
 }
 
-// Anyone can sign in to the demo account, so it would let anyone email the owner.
-export function canSendFeedback(userId: number): boolean {
-  return userId !== DEMO_USER_ID;
-}
+export const canEmailReports = canUseEmail;
+export const canSendFeedback = canUseEmail;
 
 function retentionEndFor(requestedAt: Date | null): Date | null {
   if (!requestedAt) {

@@ -4,6 +4,7 @@ import type { IBudgetRepository } from '../repositories/budgetRepository';
 import type { IReportRepository, ReportRecipient } from '../repositories/reportRepository';
 import { buildReportPdf } from './PdfReportBuilder';
 import { sendReportEmail } from './EmailService';
+import { describeSmtpError } from './smtpError';
 
 export const MANUAL_REPORT_EMAILS_PER_DAY = 5;
 
@@ -98,16 +99,7 @@ export class ReportEmailService {
     try {
       await sendReportEmail(recipient.email, recipient.firstName, month, year, pdfBuffer);
     } catch (err) {
-      // SMTP errors, the ones with a code, list the recipient's address, so only the code is logged.
-      const { code, responseCode, message } = err as {
-        code?: string;
-        responseCode?: number;
-        message?: string;
-      };
-      console.error(
-        `[ReportEmailService] Email for user ${userId} failed:`,
-        code ? { code, responseCode } : message
-      );
+      console.error(`[ReportEmailService] Email for user ${userId} failed:`, describeSmtpError(err));
       throw new ReportEmailSendError();
     }
 

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
-import { canSendFeedback } from '../services/AuthService';
+import { canSendFeedback, UserNotFoundError } from '../services/AuthService';
 import {
+  FeedbackLimitError,
   FeedbackSendError,
   FeedbackService,
   InvalidFeedbackError,
@@ -25,6 +26,12 @@ export function createFeedbackRouter(feedbackService: FeedbackService): Router {
     } catch (error) {
       if (error instanceof InvalidFeedbackError) {
         return res.status(400).json({ error: error.message });
+      }
+      if (error instanceof UserNotFoundError) {
+        return res.status(404).json({ error: error.message });
+      }
+      if (error instanceof FeedbackLimitError) {
+        return res.status(429).json({ error: error.message });
       }
       if (error instanceof FeedbackSendError) {
         return res.status(500).json({ error: error.message });

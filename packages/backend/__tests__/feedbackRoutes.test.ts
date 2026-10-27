@@ -2,11 +2,12 @@ import request from 'supertest';
 import express from 'express';
 import { createFeedbackRouter } from '../src/routes/feedbackRoutes';
 import {
+  FeedbackLimitError,
   FeedbackSendError,
   FeedbackService,
   InvalidFeedbackError,
 } from '../src/services/FeedbackService';
-import { DEMO_USER_ID } from '../src/services/AuthService';
+import { DEMO_USER_ID, UserNotFoundError } from '../src/services/AuthService';
 
 const USER_ID = 42;
 
@@ -66,6 +67,27 @@ describe('Feedback API Routes', () => {
 
       expect(response.status).toBe(400);
       expect(response.body.error).toBe(new InvalidFeedbackError().message);
+    });
+
+    it('should return 404 when the user no longer exists', async () => {
+      mockFeedbackService.submit.mockRejectedValue(new UserNotFoundError());
+
+      const response = await request(app)
+        .post('/api/v1/SubmitFeedback')
+        .send({ message: 'Bug report' });
+
+      expect(response.status).toBe(404);
+    });
+
+    it('should return 429 once the daily limit is reached', async () => {
+      mockFeedbackService.submit.mockRejectedValue(new FeedbackLimitError());
+
+      const response = await request(app)
+        .post('/api/v1/SubmitFeedback')
+        .send({ message: 'Bug report' });
+
+      expect(response.status).toBe(429);
+      expect(response.body.error).toBe(new FeedbackLimitError().message);
     });
 
     it('should return 500 when the email cannot be sent', async () => {

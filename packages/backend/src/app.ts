@@ -19,6 +19,7 @@ import { createAuthRouter } from './routes/authRoutes';
 import { UserInviteRepository } from './repositories/userInviteRepository';
 import { InviteService } from './services/InviteService';
 import { createInviteRouter } from './routes/inviteRoutes';
+import { FeedbackRepository } from './repositories/feedbackRepository';
 import { FeedbackService } from './services/FeedbackService';
 import { createFeedbackRouter } from './routes/feedbackRoutes';
 import { authenticate } from './middleware/authenticate';
@@ -93,7 +94,8 @@ export async function createApp(): Promise<Application> {
   const inviteService = new InviteService(userInviteRepository);
   const inviteRouter = createInviteRouter(inviteService);
 
-  const feedbackService = new FeedbackService(AppDataSource);
+  const feedbackRepository = new FeedbackRepository(AppDataSource);
+  const feedbackService = new FeedbackService(feedbackRepository);
   const feedbackRouter = createFeedbackRouter(feedbackService);
 
   app.use('/api/v1', authRouter);

@@ -9,11 +9,7 @@ export function Toaster() {
   return (
     <div className="toaster" aria-live="polite">
       {toasts.map(toast => (
-        <div
-          key={toast.id}
-          className={`toast toast--${toast.kind}`}
-          role={toast.kind === 'error' ? 'alert' : undefined}
-        >
+        <div key={toast.id} className={`toast toast--${toast.kind}`}>
           <span className="toast__message">{toast.message}</span>
           <button
             className="toast__dismiss"
