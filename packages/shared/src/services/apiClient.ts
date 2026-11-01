@@ -65,7 +65,6 @@ export interface UserProfile {
   userId: number;
   firstName: string;
   lastName: string;
-  isOwner: boolean;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
   canSendFeedback: boolean;
@@ -76,11 +75,26 @@ export interface LoginResponse {
   user: UserProfile;
 }
 
+export interface ApiError {
+  status?: number;
+  error?: string;
+  code?: string;
+  retentionEndsAt?: string;
+}
+
+export function toApiError(err: unknown): ApiError {
+  const response = (err as { response?: { status?: number; data?: Omit<ApiError, 'status'> } })
+    ?.response;
+  return { status: response?.status, ...response?.data };
+}
+
 let categoriesPromise: Promise<CategoryDefinition[]> | null = null;
 
-export interface InvitePreview {
-  email: string;
+export interface RegisterRequest {
   firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
 }
 
 export interface ReportConfig {
@@ -121,20 +135,12 @@ export const apiClient = {
     setToken(response.data.token);
     return response.data;
   },
-  createInvite: async (
-    email: string,
-    firstName: string,
-    lastName: string
-  ): Promise<{ token: string; expiresAt: string }> => {
-    const response = await api.post('/CreateInvite', { email, firstName, lastName });
+  checkEmailAvailable: async (email: string): Promise<{ available: boolean }> => {
+    const response = await api.post('/CheckEmail', { email });
     return response.data;
   },
-  validateInvite: async (token: string): Promise<InvitePreview> => {
-    const response = await api.post('/ValidateInvite', { token });
-    return response.data;
-  },
-  redeemInvite: async (token: string, password: string): Promise<LoginResponse> => {
-    const response = await api.post('/RedeemInvite', { token, password });
+  register: async (request: RegisterRequest): Promise<LoginResponse> => {
+    const response = await api.post('/Register', request);
     setToken(response.data.token);
     return response.data;
   },

@@ -2,7 +2,7 @@ import { Repository, DataSource } from 'typeorm';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Users } from '../entities/Users';
-import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
+import { DELETION_RETENTION_DAYS, EMAIL_TAKEN_MESSAGE } from '@transaction-report/shared';
 import { IRateLimitService, RateLimitStatus } from './RateLimitService';
 
 // password hash generation
@@ -15,11 +15,17 @@ export class InvalidCredentialsError extends Error {
   }
 }
 
+export class EmailAlreadyRegisteredError extends Error {
+  constructor() {
+    super(EMAIL_TAKEN_MESSAGE);
+    this.name = 'EmailAlreadyRegisteredError';
+  }
+}
+
 export interface UserProfile {
   userId: number;
   firstName: string;
   lastName: string;
-  isOwner: boolean;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
   canSendFeedback: boolean;
@@ -28,6 +34,13 @@ export interface UserProfile {
 export interface LoginResult {
   token: string;
   user: UserProfile;
+}
+
+export interface RegisterInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
 }
 
 export class UserNotFoundError extends Error {
@@ -65,14 +78,11 @@ export class AccountNotDeletableError extends Error {
 
 const TOKEN_EXPIRY = '7d';
 
-// Creating invites is restricted to this user. A single owner is the whole access model, so
-// there is no role column -- see requireOwner middleware.
 export const OWNER_USER_ID = 1;
 
 export const DEMO_USER_ID = 2;
 
-// The owner is referenced NOT NULL by user_invites.created_by; the demo account is a shared
-// public login.
+// The owner's account holds the real data; the demo account is a shared public login.
 export const UNDELETABLE_USER_IDS = [OWNER_USER_ID, DEMO_USER_ID];
 
 // The demo account's email is "admin", and anyone can sign in to it, so it can neither receive
@@ -98,11 +108,20 @@ function toProfile(user: Users): UserProfile {
     userId: user.user_id,
     firstName: user.first_name.trim(),
     lastName: user.last_name.trim(),
-    isOwner: user.user_id === OWNER_USER_ID,
     canDeleteAccount: !UNDELETABLE_USER_IDS.includes(user.user_id),
     canEmailReports: canEmailReports(user.user_id),
     canSendFeedback: canSendFeedback(user.user_id),
   };
+}
+
+export function normaliseEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const code = (error as { code?: string })?.code;
+  const driverCode = (error as { driverError?: { code?: string } })?.driverError?.code;
+  return code === '23505' || driverCode === '23505';
 }
 
 export function signToken(userId: number): string {
@@ -138,7 +157,7 @@ export class AuthService {
     await this.assertNotRateLimited(ipAddress);
 
     const user = await this.usersRepository.findOne({
-      where: { email },
+      where: { email: normaliseEmail(email) },
     });
 
     if (!user || !user.password_hash) {
@@ -160,6 +179,47 @@ export class AuthService {
 
     return {
       token,
+      user: toProfile(user),
+    };
+  }
+
+  async isEmailAvailable(email: string, ipAddress: string): Promise<boolean> {
+    await this.assertNotRateLimited(ipAddress);
+
+    const count = await this.usersRepository.count({ where: { email: normaliseEmail(email) } });
+    if (count > 0) {
+      await this.rateLimitService.recordFailedAttempt(ipAddress);
+      return false;
+    }
+    return true;
+  }
+
+  async register(input: RegisterInput, ipAddress: string): Promise<LoginResult> {
+    await this.assertNotRateLimited(ipAddress);
+
+    const passwordHash = await bcrypt.hash(input.password, 10);
+
+    let user: Users;
+    try {
+      user = await this.usersRepository.save(
+        this.usersRepository.create({
+          first_name: input.firstName.trim(),
+          last_name: input.lastName.trim(),
+          email: normaliseEmail(input.email),
+          password_hash: passwordHash,
+          last_login_at: new Date(),
+        }),
+      );
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        await this.rateLimitService.recordFailedAttempt(ipAddress);
+        throw new EmailAlreadyRegisteredError();
+      }
+      throw error;
+    }
+
+    return {
+      token: signToken(user.user_id),
       user: toProfile(user),
     };
   }
@@ -194,7 +254,7 @@ export class AuthService {
   async reactivate(email: string, password: string, ipAddress: string): Promise<LoginResult> {
     await this.assertNotRateLimited(ipAddress);
 
-    const user = await this.usersRepository.findOne({ where: { email } });
+    const user = await this.usersRepository.findOne({ where: { email: normaliseEmail(email) } });
 
     if (!user || !user.password_hash) {
       return this.rejectCredentials(ipAddress);

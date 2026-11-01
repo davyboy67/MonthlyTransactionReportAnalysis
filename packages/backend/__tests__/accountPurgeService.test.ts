@@ -53,7 +53,7 @@ describe('AccountPurgeService', () => {
   });
 
   it('should delete report_log by user, so rows whose report is already gone go too', async () => {
-    query.mockResolvedValue([{ user_id: 7, email: 'gone@example.com' }]);
+    query.mockResolvedValue([{ user_id: 7 }]);
 
     await service.purgeExpiredAccounts();
 
@@ -62,7 +62,7 @@ describe('AccountPurgeService', () => {
   });
 
   it('should delete every owned table in dependency order and commit once', async () => {
-    query.mockResolvedValue([{ user_id: 7, email: 'gone@example.com' }]);
+    query.mockResolvedValue([{ user_id: 7 }]);
 
     const purgedUserIds = await service.purgeExpiredAccounts();
 
@@ -73,7 +73,6 @@ describe('AccountPurgeService', () => {
       'budget_category',
       'budget',
       'user_pay_day',
-      'user_invites',
       'report_config',
       'users',
     ]);
@@ -81,17 +80,8 @@ describe('AccountPurgeService', () => {
     expect(purgedUserIds).toEqual([7]);
   });
 
-  it('should scope the invite delete to the account and its email', async () => {
-    query.mockResolvedValue([{ user_id: 7, email: 'gone@example.com' }]);
-
-    await service.purgeExpiredAccounts();
-
-    const inviteCall = runnerQuery.mock.calls.find(([sql]) => tableOf(sql) === 'user_invites');
-    expect(inviteCall?.[1]).toEqual([7, 'gone@example.com']);
-  });
-
   it('should skip an account whose deletion is no longer pending', async () => {
-    query.mockResolvedValue([{ user_id: 9, email: 'back@example.com' }]);
+    query.mockResolvedValue([{ user_id: 9 }]);
     runnerQuery.mockResolvedValueOnce([]);
 
     const purgedUserIds = await service.purgeExpiredAccounts();
@@ -104,7 +94,7 @@ describe('AccountPurgeService', () => {
   });
 
   it('should take the guard row lock before deleting anything', async () => {
-    query.mockResolvedValue([{ user_id: 7, email: 'gone@example.com' }]);
+    query.mockResolvedValue([{ user_id: 7 }]);
 
     await service.purgeExpiredAccounts();
 
@@ -113,8 +103,8 @@ describe('AccountPurgeService', () => {
 
   it('should roll back and keep going when one account fails', async () => {
     query.mockResolvedValue([
-      { user_id: 7, email: 'a@example.com' },
-      { user_id: 8, email: 'b@example.com' },
+      { user_id: 7 },
+      { user_id: 8 },
     ]);
     runnerQuery.mockRejectedValueOnce(new Error('constraint violation'));
 

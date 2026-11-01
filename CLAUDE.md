@@ -125,7 +125,7 @@ Currency context is ZAR. Now multi-user via login.
 - **DB is `synchronize: false`** — schema changes need a manual SQL migration in
   `packages/backend/src/database/migrations/`. Editing an entity alone does nothing.
 - **Routes mount twice** — `/api/v1` (local) and `/:stage/api/v1` (API Gateway stage path). Update both.
-- **Protected routes go behind the `authenticate` middleware**; public ones (login, invites, reactivation) don't.
+- **Protected routes go behind the `authenticate` middleware**; public ones (login, registration, reactivation) don't.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type` for type-only imports.
 - **`shared` compiles with Node libs (no DOM)** — reach browser globals via the `globalScope` shim in `apiClient.ts`.
 - Layering: thin route → service (business logic) → repository (TypeORM). Thread `userId` explicitly.
@@ -135,7 +135,9 @@ Currency context is ZAR. Now multi-user via login.
 - JWT (`jsonwebtoken`) + `bcryptjs` (both pure JS for clean Lambda bundling). `JWT_SECRET` server-only.
 - Login → token `{ userId }` (7d) → stored in localStorage + memory → axios interceptor attaches
   `Authorization: Bearer` → `authenticate` middleware verifies and sets `req.userId` → queries scoped per user.
-- Two users: `user_id=1` = owner (real data); `user_id=2` = demo, login **`admin`/`admin`**, SQL-seeded fake data.
+- Fixed users: `user_id=1` = owner (real data); `user_id=2` = demo, login **`admin`/`admin`**, SQL-seeded fake data.
+- Anyone else self-registers (no invites, no email verification): `/CheckEmail` then `/Register`, both public
+  and never 401. Password rule is `passwordProblems` in `shared`; emails go through `normaliseEmail`.
 - Identity is server-authoritative — never trust a client-supplied userId.
 - Active branch: `feature/auth-demo-account` (off `main`).
 

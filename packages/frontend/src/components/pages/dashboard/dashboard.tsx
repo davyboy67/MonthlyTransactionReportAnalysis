@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiClient, formatZar, formatMonthLabel } from '@transaction-report/shared';
+import { apiClient, formatZar, formatMonthLabel, toApiError } from '@transaction-report/shared';
 import type { Bank, CyclePayDays, IReportAnalysis, UserProfile } from '@transaction-report/shared';
 import type { CategoryBreakdownItem, IMonthlySummary } from '../../../types';
 import { CategorySummary } from '../../organisms/categorySummary';
@@ -14,7 +14,6 @@ import { Surface } from '../../atoms/surface/Surface';
 import { MonthNav } from '../../molecules/monthNav/MonthNav';
 import { PayDayDialog } from '../../molecules/payDayDialog/PayDayDialog';
 import { SettingsDialog } from '../../molecules/settingsDialog/SettingsDialog';
-import { InviteDialog } from '../../molecules/inviteDialog/InviteDialog';
 import { DeleteAccountDialog } from '../../molecules/deleteAccountDialog/DeleteAccountDialog';
 import { FeedbackDialog } from '../../molecules/feedbackDialog/FeedbackDialog';
 import { Toaster } from '../../atoms/toast/Toaster';
@@ -30,7 +29,6 @@ import {
   Gear,
   SignOut,
   Trash,
-  UserPlus,
 } from '@phosphor-icons/react';
 import { ThemeControl } from '../../molecules/themeControl/ThemeControl';
 import { MetricRowSkeleton, ChartSkeleton } from '../../atoms/skeleton/Skeleton';
@@ -57,7 +55,6 @@ export function Dashboard() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showInvite, setShowInvite] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [emailingReport, setEmailingReport] = useState(false);
@@ -167,7 +164,7 @@ export function Dashboard() {
       setReportAnalysis(response.ReportAnalysis);
     } catch (err) {
       console.error('Error processing file:', err);
-      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      const message = toApiError(err).error;
       setUploadError(
         message ??
           'We could not read that file. Check it is a CSV exported from your bank, then try again.'
@@ -186,7 +183,7 @@ export function Dashboard() {
       await apiClient.emailReport(month, year);
       setEmailResult({ month, year, error: null });
     } catch (err) {
-      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      const message = toApiError(err).error;
       setEmailResult({
         month,
         year,
@@ -414,17 +411,6 @@ export function Dashboard() {
               <div className="dashboard__menu" id="account-menu">
                 <ThemeControl />
                 <hr className="dashboard__menu-separator" />
-                {profile?.isOwner && (
-                  <button
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setShowInvite(true);
-                    }}
-                  >
-                    <UserPlus size={15} aria-hidden="true" />
-                    Invite someone
-                  </button>
-                )}
                 {profile?.canEmailReports && (
                   <button
                     onClick={() => {
@@ -509,10 +495,6 @@ export function Dashboard() {
             returnFocusTo={accountButtonRef}
             onClose={() => setShowSettings(false)}
           />
-        )}
-
-        {showInvite && (
-          <InviteDialog onClose={() => setShowInvite(false)} returnFocusTo={accountButtonRef} />
         )}
 
         {showFeedback && (

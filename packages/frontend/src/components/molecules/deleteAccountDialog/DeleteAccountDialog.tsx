@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiClient, DELETION_RETENTION_DAYS } from '@transaction-report/shared';
+import { apiClient, DELETION_RETENTION_DAYS, toApiError } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
 import './DeleteAccountDialog.css';
 
@@ -22,7 +22,7 @@ export function DeleteAccountDialog({ onClose, returnFocusTo }: DeleteAccountDia
       await apiClient.requestAccountDeletion();
       apiClient.logout();
     } catch (err) {
-      const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      const message = toApiError(err).error;
       setError(message ?? 'Could not delete your account');
       setDeleting(false);
     }

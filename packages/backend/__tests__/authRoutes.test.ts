@@ -7,6 +7,7 @@ import {
   AccountDeactivatedError,
   AccountNotDeletableError,
   AuthService,
+  EmailAlreadyRegisteredError,
   InvalidCredentialsError,
   TooManyAttemptsError,
   UserNotFoundError,
@@ -21,7 +22,10 @@ const TEST_SECRET = 'test-secret';
 describe('Auth API Routes', () => {
   let app: express.Application;
   let mockAuthService: jest.Mocked<
-    Pick<AuthService, 'login' | 'getProfile' | 'requestDeletion' | 'reactivate'>
+    Pick<
+      AuthService,
+      'login' | 'getProfile' | 'requestDeletion' | 'reactivate' | 'isEmailAvailable' | 'register'
+    >
   >;
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
@@ -32,6 +36,8 @@ describe('Auth API Routes', () => {
       getProfile: jest.fn(),
       requestDeletion: jest.fn(),
       reactivate: jest.fn(),
+      isEmailAvailable: jest.fn(),
+      register: jest.fn(),
     };
     app = express();
     app.use(express.json());
@@ -47,7 +53,7 @@ describe('Auth API Routes', () => {
     it('should return 200 with the token and user on success', async () => {
       mockAuthService.login.mockResolvedValue({
         token: 'signed.jwt',
-        user: { userId: 2, firstName: 'Demo', lastName: 'User', isOwner: false, canDeleteAccount: false, canEmailReports: false, canSendFeedback: false },
+        user: { userId: 2, firstName: 'Demo', lastName: 'User', canDeleteAccount: false, canEmailReports: false, canSendFeedback: false },
       });
 
       const response = await request(app)
@@ -60,7 +66,6 @@ describe('Auth API Routes', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
@@ -131,7 +136,6 @@ describe('Auth API Routes', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
@@ -146,7 +150,6 @@ describe('Auth API Routes', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
@@ -201,7 +204,6 @@ describe('Auth API Routes', () => {
           userId: 5,
           firstName: 'Bob',
           lastName: 'Smith',
-          isOwner: false,
           canDeleteAccount: true,
           canEmailReports: true,
           canSendFeedback: true,
@@ -285,6 +287,111 @@ describe('Auth API Routes', () => {
         .set('Authorization', `Bearer ${token()}`);
 
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe('POST /CheckEmail', () => {
+    it.each([true, false])('should return 200 with available: %s', async available => {
+      mockAuthService.isEmailAvailable.mockResolvedValue(available);
+
+      const response = await request(app)
+        .post('/api/v1/CheckEmail')
+        .send({ email: 'someone@example.com' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ available });
+      expect(mockAuthService.isEmailAvailable).toHaveBeenCalledWith(
+        'someone@example.com',
+        expect.any(String),
+      );
+    });
+
+    it.each([
+      ['missing', {}],
+      ['not an email', { email: 'admin' }],
+      ['not a string', { email: ['a@b.co'] }],
+      ['over 256 characters', { email: 'a'.repeat(250) + '@example.com' }],
+    ])('should return 400 when the email is %s', async (_label, body) => {
+      const response = await request(app).post('/api/v1/CheckEmail').send(body);
+
+      expect(response.status).toBe(400);
+      expect(mockAuthService.isEmailAvailable).not.toHaveBeenCalled();
+    });
+
+    it('should return 429 when the IP has too many attempts', async () => {
+      mockAuthService.isEmailAvailable.mockRejectedValue(new TooManyAttemptsError());
+
+      const response = await request(app)
+        .post('/api/v1/CheckEmail')
+        .send({ email: 'someone@example.com' });
+
+      expect(response.status).toBe(429);
+    });
+  });
+
+  describe('POST /Register', () => {
+    const valid = {
+      firstName: 'New',
+      lastName: 'Person',
+      email: 'new@example.com',
+      password: 'Abcdefg1',
+    };
+
+    it('should return 200 with the token and user on success', async () => {
+      mockAuthService.register.mockResolvedValue({
+        token: 'signed.jwt',
+        user: {
+          userId: 42,
+          firstName: 'New',
+          lastName: 'Person',
+          canDeleteAccount: true,
+          canEmailReports: true,
+          canSendFeedback: true,
+        },
+      });
+
+      const response = await request(app).post('/api/v1/Register').send(valid);
+
+      expect(response.status).toBe(200);
+      expect(response.body.token).toBe('signed.jwt');
+      expect(mockAuthService.register).toHaveBeenCalledWith(valid, expect.any(String));
+    });
+
+    it.each([
+      ['the first name is missing', { firstName: undefined }],
+      ['the surname is blank', { lastName: '   ' }],
+      ['a name is over 256 characters', { firstName: 'x'.repeat(257) }],
+      ['the email is invalid', { email: 'admin' }],
+      ['the email is over 256 characters', { email: 'a'.repeat(250) + '@example.com' }],
+      ['the password is missing', { password: undefined }],
+      ['the password is too short', { password: 'Abcde1' }],
+      ['the password has no lowercase letter', { password: 'ABCDEFG1' }],
+      ['the password has no uppercase letter', { password: 'abcdefg1' }],
+      ['the password has no number', { password: 'Abcdefgh' }],
+      ['the password is over 72 bytes', { password: 'Aa1' + 'x'.repeat(70) }],
+    ])('should return 400 when %s', async (_label, override) => {
+      const response = await request(app)
+        .post('/api/v1/Register')
+        .send({ ...valid, ...override });
+
+      expect(response.status).toBe(400);
+      expect(mockAuthService.register).not.toHaveBeenCalled();
+    });
+
+    it('should return 409 when the email is already registered', async () => {
+      mockAuthService.register.mockRejectedValue(new EmailAlreadyRegisteredError());
+
+      const response = await request(app).post('/api/v1/Register').send(valid);
+
+      expect(response.status).toBe(409);
+    });
+
+    it('should return 429 when the IP has too many attempts', async () => {
+      mockAuthService.register.mockRejectedValue(new TooManyAttemptsError());
+
+      const response = await request(app).post('/api/v1/Register').send(valid);
+
+      expect(response.status).toBe(429);
     });
   });
 });

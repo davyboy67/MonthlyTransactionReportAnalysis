@@ -16,9 +16,6 @@ import { ScheduledReportService } from './services/ScheduledReportService';
 import { createReportRouter } from './routes/reportRoutes';
 import { AuthService } from './services/AuthService';
 import { createAuthRouter } from './routes/authRoutes';
-import { UserInviteRepository } from './repositories/userInviteRepository';
-import { InviteService } from './services/InviteService';
-import { createInviteRouter } from './routes/inviteRoutes';
 import { FeedbackRepository } from './repositories/feedbackRepository';
 import { FeedbackService } from './services/FeedbackService';
 import { createFeedbackRouter } from './routes/feedbackRoutes';
@@ -90,18 +87,12 @@ export async function createApp(): Promise<Application> {
   const authService = new AuthService(AppDataSource, rateLimitService);
   const authRouter = createAuthRouter(authService);
 
-  const userInviteRepository = new UserInviteRepository(AppDataSource);
-  const inviteService = new InviteService(userInviteRepository);
-  const inviteRouter = createInviteRouter(inviteService);
-
   const feedbackRepository = new FeedbackRepository(AppDataSource);
   const feedbackService = new FeedbackService(feedbackRepository);
   const feedbackRouter = createFeedbackRouter(feedbackService);
 
   app.use('/api/v1', authRouter);
-  app.use('/api/v1', inviteRouter);
   app.use('/:stage/api/v1', authRouter);
-  app.use('/:stage/api/v1', inviteRouter);
 
   // One chain per prefix, so authenticate's account lookup runs once per request.
   app.use('/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter, feedbackRouter);

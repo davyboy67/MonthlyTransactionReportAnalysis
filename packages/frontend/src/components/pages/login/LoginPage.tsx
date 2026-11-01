@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { apiClient, formatLongDate } from '@transaction-report/shared';
+import { apiClient, formatLongDate, toApiError } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
 import './LoginPage.css';
 
 interface LoginPageProps {
   onLoggedIn: () => void;
+  onRegister: () => void;
 }
 
-export function LoginPage({ onLoggedIn }: LoginPageProps) {
+export function LoginPage({ onLoggedIn, onRegister }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -24,13 +25,11 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
       await apiClient.login(email, password);
       onLoggedIn();
     } catch (err) {
-      const data = (err as {
-        response?: { data?: { code?: string; retentionEndsAt?: string; error?: string } };
-      })?.response?.data;
-      if (data?.code === 'ACCOUNT_DEACTIVATED' && data.retentionEndsAt) {
-        setRetentionEndsAt(data.retentionEndsAt);
+      const apiError = toApiError(err);
+      if (apiError.code === 'ACCOUNT_DEACTIVATED' && apiError.retentionEndsAt) {
+        setRetentionEndsAt(apiError.retentionEndsAt);
       } else {
-        setError(data?.error ?? 'Invalid email or password');
+        setError(apiError.error ?? 'Invalid email or password');
       }
     } finally {
       setSubmitting(false);
@@ -44,11 +43,10 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
       await apiClient.reactivateAccount(email, password);
       onLoggedIn();
     } catch (err) {
-      const response = (err as { response?: { status?: number; data?: { error?: string } } })
-        ?.response;
+      const apiError = toApiError(err);
       setError(
-        response?.status === 429 && response.data?.error
-          ? response.data.error
+        apiError.status === 429 && apiError.error
+          ? apiError.error
           : 'Could not reactivate your account'
       );
       setSubmitting(false);
@@ -57,15 +55,15 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
 
   if (retentionEndsAt) {
     return (
-      <main className="login-page">
-        <Surface className="login-card">
-          <h1 className="login-card__title">Account deactivated</h1>
-          <p className="login-card__subtitle">
+      <main className="auth-page">
+        <Surface className="auth-card">
+          <h1 className="auth-card__title">Account deactivated</h1>
+          <p className="auth-card__subtitle">
             You asked us to delete this account. Everything on it is permanently erased after{' '}
             {formatLongDate(retentionEndsAt)}.
           </p>
 
-          <p className="login-card__subtitle">
+          <p className="auth-card__subtitle">
             Reactivating now cancels the deletion and restores your reports, transactions and
             budgets.
           </p>
@@ -78,7 +76,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
 
           <button
             type="button"
-            className="tab-primary-btn login-card__submit"
+            className="tab-primary-btn auth-card__submit"
             onClick={handleReactivate}
             disabled={submitting}
           >
@@ -87,7 +85,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
 
           <button
             type="button"
-            className="tab-ghost-btn login-card__submit"
+            className="tab-ghost-btn auth-card__submit"
             onClick={() => {
               setRetentionEndsAt(null);
               setError(null);
@@ -103,20 +101,20 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
   }
 
   return (
-    <main className="login-page">
-      <Surface className="login-card">
-        <h1 className="login-card__title">Transaction Report</h1>
-        <p className="login-card__subtitle">Sign in to view your dashboard</p>
+    <main className="auth-page">
+      <Surface className="auth-card">
+        <h1 className="auth-card__title">Transaction Report</h1>
+        <p className="auth-card__subtitle">Sign in to view your dashboard</p>
 
-        <form className="login-card__form" onSubmit={handleSubmit}>
-          <label className="login-card__label">
+        <form className="auth-card__form" onSubmit={handleSubmit}>
+          <label className="auth-card__label">
             Email
             <input
               type="text"
               inputMode="email"
               spellCheck={false}
               autoCapitalize="none"
-              className="login-card__input"
+              className="auth-card__input"
               value={email}
               onChange={e => setEmail(e.target.value)}
               autoComplete="username"
@@ -124,11 +122,11 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
             />
           </label>
 
-          <label className="login-card__label">
+          <label className="auth-card__label">
             Password
             <input
               type="password"
-              className="login-card__input"
+              className="auth-card__input"
               value={password}
               onChange={e => setPassword(e.target.value)}
               autoComplete="current-password"
@@ -143,10 +141,19 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
 
           <button
             type="submit"
-            className="tab-primary-btn login-card__submit"
+            className="tab-primary-btn auth-card__submit"
             disabled={submitting || !email || !password}
           >
             {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+
+          <button
+            type="button"
+            className="tab-ghost-btn auth-card__submit"
+            onClick={onRegister}
+            disabled={submitting}
+          >
+            Create an account
           </button>
         </form>
       </Surface>

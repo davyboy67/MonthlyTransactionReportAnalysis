@@ -141,7 +141,6 @@ packages/shared/src/
 | `category`         | `name` (PK), `display_name`, `sort_order`                                                                                                     | the app vocabulary; `sort_order` drives the dropdown and default budget rows                   |
 | `merchant`         | `name` (PK), `default_category` (FK → `category`, nullable)                                                                                   | global classification defaults; null means the merchant does not determine the category        |
 | `merchant_pattern` | `pattern` (PK), `merchant_name` (FK → `merchant`)                                                                                             | substring rules; `TransactionInfoHandler` sorts them longest-first                             |
-| `user_invites`     | `id` (PK), `token_hash` (unique), `email`, `first_name`, `last_name`, `created_by` (FK), `created_at`, `expires_at`, `redeemed_at` (nullable) | added in migration 004; the only signup path. Stores the SHA-256 of the token, never the token |
 
 Relationships: a user has many reports / transactions / budgets; a report has many transactions
 and optionally one budget; a budget has many budget_categories.
@@ -170,26 +169,34 @@ and optionally one budget; a budget has many budget_categories.
 | ------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
 | 1       | owner's email + password (set manually via bcrypt hash)               | real financial data                                      |
 | 2       | `admin` / `admin`                                                     | SQL-seeded fake data (Jan–May 2026), via `demo_data.sql` |
-| 3+      | created by redeeming an invite link; the user sets their own password | their own uploads                                        |
+| 3+      | self-registered via "Create an account"; the user sets their own password | their own uploads                                    |
 
-### Invites (the only signup path)
+### Registration
 
-There is no public registration. The owner creates a link from the dashboard account menu
-("Invite someone"), which returns a 32-byte `base64url` token shown **once**; only its SHA-256 is
-stored. The link is `<origin><BASE_URL>?invite=<token>` — a query string, because there is no
-router and GitHub Pages cannot rewrite deep paths. `App.tsx` checks for `?invite=` _before_ the
-auth branch, and strips it with `history.replaceState` once redeemed.
+Open, two-step, with no email verification. "Create an account" on the login screen opens
+`RegisterPage`:
 
-Invites are bound to one email, single-use, and expire after 72h. Re-inviting an address expires
-its outstanding links. Redemption burns the invite and creates the user in one data-modifying CTE,
-so concurrent redeems cannot produce two accounts.
+1. **Details**: first name, surname, email. **Next** validates the email against `EMAIL_PATTERN`
+   and calls `POST /CheckEmail`; a taken email shows an inline alert with "Sign in instead" and
+   stays on the step.
+2. **Password**: password + confirm with a live checklist from `passwordProblems` (8+ characters,
+   a lowercase letter, an uppercase letter, a number, at most 72 bytes because bcrypt ignores the
+   rest). **Create account** calls `POST /Register`, which returns a token, so the user lands
+   straight on their (empty) dashboard.
 
-### Three distinct "gates" (don't conflate)
+Emails are normalised (trim + lowercase, `normaliseEmail`) on register, login and reactivation.
+`idx_users_email` is the real uniqueness guard: a racing duplicate insert fails with `23505`,
+which `/Register` maps to `409`, and the page goes back to step 1 with the alert. A taken email on
+either route counts as a failed attempt in the per-IP `rate_limit` table shared with `/Login`.
+`accountRules.ts` in `shared` holds `PASSWORD_RULES`, `EMAIL_PATTERN`, the field length limits and
+the taken-email message, so the page and the route apply the same rules. The checklist renders
+`PASSWORD_RULES` directly. Migration 016 adds `CHECK (email = LOWER(TRIM(email)))`, so a manual
+insert with capitals fails loudly instead of creating an account nobody can sign in to.
+
+### Two distinct "gates" (don't conflate)
 
 1. **Frontend gate** (`App.tsx`, `isAuthenticated()`) — chooses which _screen_ renders. UX only; bypassable.
 2. **Backend gate** (`authenticate` middleware) — protects the actual _data_. The real security.
-3. **Owner gate** (`requireOwner` middleware, `OWNER_USER_ID`) — restricts invite creation.
-   `profile.isOwner` only hides the menu item; the middleware is what enforces it.
 
 ---
 
@@ -203,8 +210,9 @@ so concurrent redeems cannot produce two accounts.
 - **`users.user_id` is `GENERATED ALWAYS AS IDENTITY`** — inserting an explicit id needs
   `OVERRIDING SYSTEM VALUE`; bump the sequence with
   `SELECT setval(pg_get_serial_sequence('users','user_id'), (SELECT MAX(user_id) FROM users));`.
+  Store `users.email` lowercase and trimmed; migration 016's check constraint rejects anything else.
 - **Routes mount twice** — `/api/v1` and `/:stage/api/v1`. Protected routes go behind `authenticate`
-  on both; public routes (login, invites, reactivation) on the unguarded mounts.
+  on both; public routes (login, registration, reactivation) on the unguarded mounts.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type { X }` for type-only imports.
 - **`shared` compiles with Node libs (no DOM types)** — reach browser globals (`window`,
   `localStorage`, `CustomEvent`) via the typed `globalScope` shim in `apiClient.ts`, not directly.
@@ -330,8 +338,13 @@ runs the same delete locally against `DATABASE_URL`.
 
 Mounted under `/api/v1` and `/:stage/api/v1`.
 
-**Public:** `GET /health` · `POST /Login` · `POST /ValidateInvite` · `POST /RedeemInvite` ·
+**Public:** `GET /health` · `POST /Login` · `POST /CheckEmail` · `POST /Register` ·
 `POST /ReactivateAccount`
+
+`CheckEmail` takes `{ email }` and answers `{ available }`. `Register` takes
+`{ firstName, lastName, email, password }` and answers like `/Login`; `400` for a missing or
+over-256-character name, an invalid email or a password that fails `passwordProblems`, `409` for
+a taken email. Both answer `429` once the IP is rate-limited, and neither ever returns `401`.
 
 `ReactivateAccount` is public because a deactivated user cannot hold a token; the password is the
 gate, exactly as on `/Login`. A deactivated login answers `403` with `code: ACCOUNT_DEACTIVATED`
@@ -352,23 +365,17 @@ Report emails (protected, and `403` for the demo account, whose email is `admin`
 month has no report and `429` after five manual sends in 24 hours.
 `GET /ReportConfig` and `PUT /ReportConfig` read and save `{ autoSend, sendPeriod }`.
 
-**Owner-only** (`authenticate` + `requireOwner`): `POST /CreateInvite`
-
-The invite routes never return `401` — `apiClient` clears the session on any 401, so an invalid
-link would sign the owner out mid-flow. They use `403` (not owner), `404` (unknown token) and
-`410` (expired / already used) instead.
+Public routes other than `/Login` and `/ReactivateAccount` never return `401`, because `apiClient`
+clears the session on any 401.
 
 ---
 
 ## 11. Decisions log (with rationale)
 
 - **Real login over a shared-secret "demo gate"** — cleaner; the demo is a legitimate user account, not a hack.
-- **Invite links, not public signup** — the owner mints a link; the recipient sets their own password, so the owner never knows it. Open registration would additionally require email verification, password reset, bot protection, real transactional email (not personal Gmail SMTP) and a parser that handles more than one bank's CSV — all deferred.
-- **Only the SHA-256 of an invite token is stored, unsalted** — 32 random bytes have full entropy, so there is nothing for a work factor to slow down; a DB leak yields inert hashes, and lookup stays an index probe.
-- **Redemption is one data-modifying CTE, not a transaction** — burning the invite and inserting the user in a single statement is atomic by definition, so a concurrent redeem loses cleanly and a failed insert rolls the burn back for retry. Avoids introducing the codebase's first `dataSource.transaction`.
+- **Open registration replaced owner-minted invite links** — anyone can create an account in two steps (details, then password) and is signed straight in. No email verification. Next reveals whether an email is taken, which makes `/CheckEmail` an account-enumeration oracle; accepted for the usability, and slowed by counting each taken result as a failed attempt in the shared per-IP rate limit. The email check is one probe of the unique `idx_users_email` index; no cache or Bloom filter, which would not pay off at this size. The `user_invites` table is dropped in migration 015.
+- **Password rule: 8+ characters with a lowercase letter, an uppercase letter and a number, at most 72 bytes** — 72 bytes is bcrypt's input limit; anything past it is silently ignored, so a longer password would give a false sense of strength. The rule lives in `shared` (`passwordProblems`) so the live checklist and the route cannot disagree.
 - **`OWNER_USER_ID` constant over an `is_admin` column** — there is exactly one owner; a role column buys only a hypothetical second admin and is a 10-minute migration if that ever changes.
-- **No pending-invite list UI** — the raw token is unrecoverable, so a list could only say "an invite is outstanding". Re-inviting supersedes instead, which self-heals the one real case (lost message).
-- **Invite link is a query string, not a path** — there is no router, and GitHub Pages cannot rewrite deep paths; `?invite=` survives static hosting untouched.
 - **Demo = normal `user_id=2` with SQL-seeded fake data (Jan–May 2026)** — exercises the real API (incl. live category edit + save), fully isolated.
 - **JWT (stateless) over server sessions** — no session store; fits SPA + Lambda. Trade-off: no easy pre-expiry revocation (rotating `JWT_SECRET` logs everyone out).
 - **Token in `localStorage`** — simple, survives reload. Known trade-off: readable by JS (XSS exposure); a hardened setup would use httpOnly cookies + refresh tokens. Acceptable for a personal demo.
@@ -391,8 +398,8 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
 - **Account deletion deactivates immediately and erases after 60 days** — POPIA s.24 needs a deletion route and s.14(4) needs the erasure to actually happen. Deactivating on request is what lets the 60 days be characterised as dormant storage rather than continued processing; the window itself is only defensible because the user can cancel it by signing in, which is the lawful purpose (account recovery) that justifies holding the data at all. The dialog copy is the disclosure until a privacy policy exists — if the two ever disagree, the policy is the promise and the code is the breach.
 - **The purge is a scheduled sweep over `deletion_requested_at`, not a schedule created per request** — a one-off EventBridge schedule per deletion splits the state across Postgres and AWS with no transaction spanning them, so a failed `DeleteSchedule` on reactivation would erase the data of a user who had successfully cancelled. It would also need `iam:PassRole` on an internet-facing Lambda. The sweep makes the `users` row the single source of truth, is idempotent, and is self-healing: a failed night is caught the next night, so a run can be late but never missed. It can only ever delete *late*, never early.
 - **EventBridge invokes the Lambda directly rather than a GitHub Actions cron hitting a route** — the cron pattern the old `monthly-report.yml` used can only reach the app over HTTP, which would mean a public, internet-reachable endpoint whose job is to permanently delete user data. EventBridge invocation means no such endpoint exists. Secondary: GitHub disables scheduled workflows after 60 days of repository inactivity, which would stop the purge silently. Cost accepted: the rule lives only in the AWS account, so the CLI commands are recorded in §8.
-- **The purge issues explicit ordered `DELETE`s instead of relying on cascades** — the `ON DELETE` behaviour of `reportanalysis.user_id` and `transaction.user_id` is declared nowhere in this repo, and `user_pay_day`, `user_invites`, `report_config` and `report_log` are `NO ACTION` and would block the final delete. Explicit order does not depend on what the live schema happens to say. `report_log` is deleted by `user_id`, which also reaches rows whose report is already gone.
-- **`UNDELETABLE_USER_IDS` is one array, not two checks** — the owner is referenced `NOT NULL` by `user_invites.created_by`; the demo account is a shared public login anyone could destroy. The route guard and the `canDeleteAccount` profile flag read the same list so they cannot drift apart, and the flag is computed server-side so the frontend never re-derives the rule.
+- **The purge issues explicit ordered `DELETE`s instead of relying on cascades** — the `ON DELETE` behaviour of `reportanalysis.user_id` and `transaction.user_id` is declared nowhere in this repo, and `user_pay_day`, `report_config` and `report_log` are `NO ACTION` and would block the final delete. Explicit order does not depend on what the live schema happens to say. `report_log` is deleted by `user_id`, which also reaches rows whose report is already gone.
+- **`UNDELETABLE_USER_IDS` is one array, not two checks** — the owner's account holds the real data; the demo account is a shared public login anyone could destroy. The route guard and the `canDeleteAccount` profile flag read the same list so they cannot drift apart, and the flag is computed server-side so the frontend never re-derives the rule.
 - **`authenticate` reads `users.is_active` on every request, so the middleware is no longer pure JWT verification** — a token lives 7 days, so signature-only auth left a deactivated user's other devices fully privileged until it expired, writing rows the purge would later erase. That also broke the POPIA argument the feature rests on: 60 days is defensible as *dormant storage*, not as continued processing. The cost is one indexed primary-key lookup per authenticated request, on requests that already hit Postgres. A DB failure returns 500, never 401 — a blip must not sign everyone out.
 - **The purge re-checks `deletion_requested_at` under `FOR UPDATE` inside each transaction** — the expired set is read once outside any transaction, so without the re-read a reactivation landing between the SELECT and that user's DELETE would be overwritten and a user who successfully cancelled would still be erased. This is the same dual-write race the per-request-schedule design was rejected for; the sweep is only immune to it because of this guard.
 - **`reactivate` requires a pending deletion, not merely a matching password** — without that check the route is a second unauthenticated login endpoint that skips the `is_active` gate and re-enables any disabled row, and it writes to `users` on every call including failed guesses.
@@ -422,8 +429,18 @@ link would sign the owner out mid-flow. They use `403` (not owner), `404` (unkno
       `idx_users_email` (held back initially while a second branch shared the database, applied once
       that branch finished). Login resolves users by email alone, so the unique index is what keeps
       that lookup deterministic.
-- [ ] **API Gateway route throttling on `/ValidateInvite` and `/RedeemInvite`** (5 req/s, burst 10).
-      Deliberately not done in app code — an in-memory limiter only covers one warm Lambda container.
+- [ ] **Apply migration `015_drop_user_invites.sql` to Neon**, only after the registration code is
+      deployed, since the old code still reads and purges `user_invites`.
+- [ ] **Apply migration `016_users_email_normalised.sql` to Neon.** Safe at any time: no current
+      row breaks it (checked 2026-11-01), and it only rejects future inserts that do.
+- [ ] **API Gateway route throttling on `/CheckEmail` and `/Register`** (5 req/s, burst 10). The
+      per-IP `rate_limit` table only counts taken emails, so new-email checks and successful
+      registrations are unthrottled. Deliberately not done in app code — an in-memory limiter only
+      covers one warm Lambda container.
+- [ ] **No email verification** — anyone can register with an address they do not own. The real
+      owner of that address then cannot register with it. Revisit with SES.
+- [ ] **Account enumeration via `/CheckEmail`** — accepted by design (§11), throttled only by the
+      shared per-IP rate limit.
 - [x] **`/TriggerMonthlyReport` removed.** Replaced by the protected `/EmailReport` and the two
       EventBridge report rules; its GitHub workflow is deleted.
 - [x] **Migrations 007–009 applied to Neon** (2026-09-25): `report_config` seeded with the owner on

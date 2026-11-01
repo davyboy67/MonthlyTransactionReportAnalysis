@@ -25,6 +25,7 @@ export * from './utils/TransactionInfoHandler';
 export * from './utils/utils';
 export * from './utils/dateUtils';
 export * from './utils/format';
+export * from './utils/accountRules';
 
 // Data
 export * from './data/categories';

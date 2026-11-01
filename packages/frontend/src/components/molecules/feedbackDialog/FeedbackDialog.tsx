@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { apiClient, MAX_FEEDBACK_LENGTH } from '@transaction-report/shared';
+import { apiClient, MAX_FEEDBACK_LENGTH, toApiError } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
 import { showToast } from '../../atoms/toast/toastStore';
 import './FeedbackDialog.css';
@@ -31,9 +31,7 @@ export function FeedbackDialog({ onClose, returnFocusTo }: FeedbackDialogProps) 
       showToast('success', 'Thanks, your feedback was sent.');
       onClose();
     } catch (err) {
-      const serverMessage = (err as { response?: { data?: { error?: string } } })?.response?.data
-        ?.error;
-      setError(serverMessage ?? SEND_FAILED);
+      setError(toApiError(err).error ?? SEND_FAILED);
       showToast('error', SEND_FAILED);
       sendingRef.current = false;
       setSending(false);

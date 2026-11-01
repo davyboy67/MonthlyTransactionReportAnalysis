@@ -4,6 +4,7 @@ import {
   AccountDeactivatedError,
   AccountNotDeletableError,
   AuthService,
+  EmailAlreadyRegisteredError,
   InvalidCredentialsError,
   TooManyAttemptsError,
   UserNotFoundError,
@@ -22,7 +23,13 @@ const IP = '192.0.2.1';
 
 describe('AuthService', () => {
   let service: AuthService;
-  let mockUsersRepo: { findOne: jest.Mock; update: jest.Mock };
+  let mockUsersRepo: {
+    findOne: jest.Mock;
+    update: jest.Mock;
+    count: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+  };
   let mockRateLimitService: { checkRateLimit: jest.Mock; recordFailedAttempt: jest.Mock };
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
@@ -38,7 +45,13 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     process.env.JWT_SECRET = 'test-secret';
-    mockUsersRepo = { findOne: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }) };
+    mockUsersRepo = {
+      findOne: jest.fn(),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+      count: jest.fn(),
+      create: jest.fn(fields => fields),
+      save: jest.fn(),
+    };
     const mockDataSource = { getRepository: jest.fn(() => mockUsersRepo) } as any;
     mockRateLimitService = { checkRateLimit: jest.fn(), recordFailedAttempt: jest.fn() };
     service = new AuthService(mockDataSource, mockRateLimitService);
@@ -64,7 +77,6 @@ describe('AuthService', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
@@ -79,6 +91,18 @@ describe('AuthService', () => {
       await service.login('admin', 'admin', IP);
 
       expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { email: 'admin' } });
+    });
+
+    it('should accept a mixed-case email with surrounding whitespace', async () => {
+      mockUsersRepo.findOne.mockResolvedValue(sampleUser);
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (mockedJwt.sign as jest.Mock).mockReturnValue('t');
+
+      await service.login('  Someone@Example.COM ', 'pw', IP);
+
+      expect(mockUsersRepo.findOne).toHaveBeenCalledWith({
+        where: { email: 'someone@example.com' },
+      });
     });
 
     it('should compare the supplied password against the stored hash', async () => {
@@ -163,7 +187,6 @@ describe('AuthService', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
-        isOwner: false,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
@@ -399,6 +422,108 @@ describe('AuthService', () => {
 
       await expect(service.reactivate('admin', 'wrong', IP)).rejects.toThrow(InvalidCredentialsError);
       expect(mockUsersRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('isEmailAvailable', () => {
+    it('should report an unused email as available without recording an attempt', async () => {
+      mockUsersRepo.count.mockResolvedValue(0);
+
+      await expect(service.isEmailAvailable('new@example.com', IP)).resolves.toBe(true);
+      expect(mockRateLimitService.recordFailedAttempt).not.toHaveBeenCalled();
+    });
+
+    it('should report a taken email as unavailable and record an attempt', async () => {
+      mockUsersRepo.count.mockResolvedValue(1);
+
+      await expect(service.isEmailAvailable('taken@example.com', IP)).resolves.toBe(false);
+      expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+    });
+
+    it('should look the email up normalised', async () => {
+      mockUsersRepo.count.mockResolvedValue(0);
+
+      await service.isEmailAvailable(' Taken@Example.com ', IP);
+
+      expect(mockUsersRepo.count).toHaveBeenCalledWith({ where: { email: 'taken@example.com' } });
+    });
+
+    it('should refuse a blocked IP before looking anything up', async () => {
+      mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.MaxAttemptsReached);
+
+      await expect(service.isEmailAvailable('new@example.com', IP)).rejects.toThrow(
+        TooManyAttemptsError,
+      );
+      expect(mockUsersRepo.count).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('register', () => {
+    const input = {
+      firstName: ' New ',
+      lastName: ' Person ',
+      email: ' New.Person@Example.com ',
+      password: 'Abcdefg1',
+    };
+
+    beforeEach(() => {
+      (mockedBcrypt.hash as jest.Mock).mockResolvedValue('hashed-pw');
+      (mockedJwt.sign as jest.Mock).mockReturnValue('signed.jwt.token');
+      mockUsersRepo.save.mockImplementation(async user => ({ ...user, user_id: 42 }));
+    });
+
+    it('should store a bcrypt hash, the trimmed names and the normalised email', async () => {
+      await service.register(input, IP);
+
+      expect(mockedBcrypt.hash).toHaveBeenCalledWith('Abcdefg1', 10);
+      expect(mockUsersRepo.save).toHaveBeenCalledWith({
+        first_name: 'New',
+        last_name: 'Person',
+        email: 'new.person@example.com',
+        password_hash: 'hashed-pw',
+        last_login_at: expect.any(Date),
+      });
+    });
+
+    it('should sign the new user in', async () => {
+      const result = await service.register(input, IP);
+
+      expect(mockedJwt.sign).toHaveBeenCalledWith({ userId: 42 }, 'test-secret', { expiresIn: '7d' });
+      expect(result).toEqual({
+        token: 'signed.jwt.token',
+        user: {
+          userId: 42,
+          firstName: 'New',
+          lastName: 'Person',
+          canDeleteAccount: true,
+          canEmailReports: true,
+          canSendFeedback: true,
+        },
+      });
+    });
+
+    it.each([
+      ['a top-level code', { code: '23505' }],
+      ['a driver error code', { driverError: { code: '23505' } }],
+    ])('should map a unique violation with %s to EmailAlreadyRegisteredError', async (_label, error) => {
+      mockUsersRepo.save.mockRejectedValue(error);
+
+      await expect(service.register(input, IP)).rejects.toThrow(EmailAlreadyRegisteredError);
+      expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+    });
+
+    it('should rethrow any other database error', async () => {
+      mockUsersRepo.save.mockRejectedValue(new Error('connection lost'));
+
+      await expect(service.register(input, IP)).rejects.toThrow('connection lost');
+    });
+
+    it('should refuse a blocked IP before hashing or inserting', async () => {
+      mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.MaxAttemptsReached);
+
+      await expect(service.register(input, IP)).rejects.toThrow(TooManyAttemptsError);
+      expect(mockedBcrypt.hash).not.toHaveBeenCalled();
+      expect(mockUsersRepo.save).not.toHaveBeenCalled();
     });
   });
 });

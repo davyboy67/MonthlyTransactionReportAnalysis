@@ -1,13 +1,32 @@
 import { Router, Request, Response } from "express";
 import {
+  EMAIL_PATTERN,
+  MAX_EMAIL_LENGTH,
+  MAX_NAME_LENGTH,
+  passwordProblems,
+} from "@transaction-report/shared";
+import {
   AccountDeactivatedError,
   AccountNotDeletableError,
   AuthService,
+  EmailAlreadyRegisteredError,
   InvalidCredentialsError,
   TooManyAttemptsError,
   UserNotFoundError,
 } from "../services/AuthService";
 import { authenticate } from "../middleware/authenticate";
+
+function isValidEmail(email: unknown): email is string {
+  return (
+    typeof email === "string" &&
+    email.trim().length <= MAX_EMAIL_LENGTH &&
+    EMAIL_PATTERN.test(email.trim())
+  );
+}
+
+function isValidName(name: unknown): name is string {
+  return typeof name === "string" && name.trim() !== "" && name.trim().length <= MAX_NAME_LENGTH;
+}
 
 export function createAuthRouter(authService: AuthService): Router {
   const router = Router();
@@ -69,6 +88,69 @@ export function createAuthRouter(authService: AuthService): Router {
         return res.status(429).json({ error: error.message });
       }
       console.error("Reactivation failed:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Public, and never 401: the client treats any 401 as a forced logout.
+  router.post("/CheckEmail", async (req: Request, res: Response) => {
+    try {
+      const { email } = req.body as { email?: unknown };
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ error: "A valid email address is required" });
+      }
+      if (!req.ip) {
+        return res.status(400).json({ error: "Could not determine the client address" });
+      }
+
+      const available = await authService.isEmailAvailable(email, req.ip);
+      res.json({ available });
+    } catch (error) {
+      if (error instanceof TooManyAttemptsError) {
+        return res.status(429).json({ error: error.message });
+      }
+      console.error("Email check failed:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  router.post("/Register", async (req: Request, res: Response) => {
+    try {
+      const { firstName, lastName, email, password } = req.body as {
+        firstName?: unknown;
+        lastName?: unknown;
+        email?: unknown;
+        password?: unknown;
+      };
+      if (!isValidName(firstName) || !isValidName(lastName)) {
+        return res
+          .status(400)
+          .json({ error: `First name and surname are required (at most ${MAX_NAME_LENGTH} characters)` });
+      }
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ error: "A valid email address is required" });
+      }
+      if (typeof password !== "string") {
+        return res.status(400).json({ error: "password is required" });
+      }
+      const problems = passwordProblems(password);
+      if (problems.length > 0) {
+        return res.status(400).json({ error: `Password needs: ${problems.join(", ")}` });
+      }
+      if (!req.ip) {
+        return res.status(400).json({ error: "Could not determine the client address" });
+      }
+
+      const result = await authService.register({ firstName, lastName, email, password }, req.ip);
+      res.json(result);
+    } catch (error) {
+      if (error instanceof EmailAlreadyRegisteredError) {
+        return res.status(409).json({ error: error.message });
+      }
+      if (error instanceof TooManyAttemptsError) {
+        return res.status(429).json({ error: error.message });
+      }
+      console.error("Registration failed:", error);
       res.status(500).json({ error: "Internal server error" });
     }
   });
