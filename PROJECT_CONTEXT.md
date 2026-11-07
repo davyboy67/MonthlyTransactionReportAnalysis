@@ -48,7 +48,7 @@ Monorepo (npm workspaces) at repo root. Three packages, deployed independently:
 | Package             | Stack                             | Role                                                 | Deploys to                                                           |
 | ------------------- | --------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------- |
 | `packages/backend`  | Express 5 + TypeORM + Postgres    | REST API                                             | AWS Lambda + API Gateway (HTTP API), `eu-central-1`                  |
-| `packages/frontend` | React 19 + Vite                   | Dashboard SPA (static)                               | GitHub Pages (`gh-pages`), base `/MonthlyTransactionReportAnalysis/` |
+| `packages/frontend` | React 19 + Vite                   | Dashboard SPA (static)                               | Cloudflare Pages, builds on push to `main`, base `/`                 |
 | `packages/shared`   | TypeScript library (dual CJS+ESM) | shared types, `apiClient`, parsing/analysis services | consumed by both                                                     |
 
 - **DB:** Neon (serverless Postgres). `DATABASE_URL` in root `.env`. TypeORM `synchronize: false`.
@@ -154,7 +154,10 @@ and optionally one budget; a budget has many budget_categories.
   `JWT_SECRET`. Returns `{ token, user }`. Same opaque error for unknown email vs wrong password.
 - **Storage (frontend):** token kept in memory **and** `localStorage` (survives reload). An axios
   **request interceptor** attaches `Authorization: Bearer <token>` to every call.
-- **Verification (backend):** `authenticate` middleware runs `jwt.verify`, sets `req.userId`, else `401`.
+- **Verification (backend):** `authenticate` middleware runs `jwt.verify`, then reads the user's
+  `is_active` and `password_changed_at`, and sets `req.userId`, else `401`. A token whose `iat` is
+  earlier than `password_changed_at` (in whole seconds) is rejected, which is how a password reset
+  signs out every other session.
 - **Scoping:** `req.userId` is threaded route → service → repository; every query is scoped to it.
   Identity is **server-authoritative** — never trust a client-supplied userId (e.g. `SaveBudget`
   overwrites `budget.user_id = req.userId`; `updateTransactionCategories` filters by `user_id`).
@@ -180,8 +183,8 @@ Open, two-step, with no email verification. "Create an account" on the login scr
    and calls `POST /CheckEmail`; a taken email shows an inline alert with "Sign in instead" and
    stays on the step.
 2. **Password**: password + confirm with a live checklist from `passwordProblems` (8+ characters,
-   a lowercase letter, an uppercase letter, a number, at most 72 bytes because bcrypt ignores the
-   rest). **Create account** calls `POST /Register`, which returns a token, so the user lands
+   a lowercase letter, an uppercase letter, a number). The 72-byte cap (bcrypt ignores the rest)
+   is still enforced but only appears, as "A shorter password", once broken. **Create account** calls `POST /Register`, which returns a token, so the user lands
    straight on their (empty) dashboard.
 
 Emails are normalised (trim + lowercase, `normaliseEmail`) on register, login and reactivation.
@@ -192,6 +195,26 @@ either route counts as a failed attempt in the per-IP `rate_limit` table shared 
 the taken-email message, so the page and the route apply the same rules. The checklist renders
 `PASSWORD_RULES` directly. Migration 016 adds `CHECK (email = LOWER(TRIM(email)))`, so a manual
 insert with capitals fails loudly instead of creating an account nobody can sign in to.
+
+### Password reset
+
+"Forgot password?" on the login screen opens `ForgotPasswordPage`, which calls
+`POST /ForgotPassword` and always shows the same message, whether or not the email has an account.
+For a real account (not the demo, and not one that requested a link in the last 5 minutes)
+`PasswordResetService` stores the SHA-256 of a 32-byte random token in `password_resets` with a
+1-hour expiry, and emails `${APP_URL}?reset=<token>`. Only once the email has gone are the user's
+older links expired, so a failed send leaves the previous link working; the failure is logged by
+SMTP code only and never changes the response. Deactivated accounts can reset too, because
+reactivation needs the password; login then shows the reactivation screen.
+
+`App.tsx` reads `?reset=` before the auth branch, strips it from the URL and shows
+`ResetPasswordPage`. That page calls `/ValidatePasswordReset` (a pure read, so link previews and
+StrictMode cannot use the link up), then `/ResetPassword`, which claims the link and sets the new
+hash and `users.password_changed_at` in one statement. The link is checked before the password is
+hashed, and `password_changed_at` is stamped with the server's clock, the same one that sets `iat`. The page clears the local token and returns
+to `LoginPage` with a "Password updated" notice. Every other session fails its next request in
+`authenticate`. Migration 017 adds the table and the column; `password_resets` is `ON DELETE
+CASCADE`, so the account purge needs no extra step.
 
 ### Two distinct "gates" (don't conflate)
 
@@ -247,7 +270,7 @@ npm run frontend:dev       # Vite
 npm run build:all          # shared → backend → frontend
 
 # deploy
-npm run deploy             # frontend → GitHub Pages (gh-pages)
+# frontend: Cloudflare Pages builds on every push to main (npm run deploy is retired)
 npm run backend:lambda     # build + bundle backend → packages/backend/dist/lambda-bundle/, then upload to Lambda
 ```
 
@@ -331,6 +354,10 @@ runs the same delete locally against `DATABASE_URL`.
 - **Never commit password hashes.** Set them via the gitignored `*.session.sql` scratch file.
   `demo_data.sql` (fake data only) is safe to commit.
 - Email feature needs sender credentials (`SENDER_EMAIL`, `SENDER_EMAIL_PASS`) as env/OS creds.
+- **`APP_URL`** (root `.env` locally, e.g. `http://localhost:5173/`; the Cloudflare Pages URL on the
+  Lambda) is the base of password-reset links. It is read only on the server, never from the
+  request, so a forged `Origin` cannot have a victim's token mailed as a link to another site.
+  `/ForgotPassword` answers `500` while it is unset.
 
 ---
 
@@ -339,12 +366,19 @@ runs the same delete locally against `DATABASE_URL`.
 Mounted under `/api/v1` and `/:stage/api/v1`.
 
 **Public:** `GET /health` · `POST /Login` · `POST /CheckEmail` · `POST /Register` ·
-`POST /ReactivateAccount`
+`POST /ReactivateAccount` · `POST /ForgotPassword` · `POST /ValidatePasswordReset` ·
+`POST /ResetPassword`
 
 `CheckEmail` takes `{ email }` and answers `{ available }`. `Register` takes
 `{ firstName, lastName, email, password }` and answers like `/Login`; `400` for a missing or
 over-256-character name, an invalid email or a password that fails `passwordProblems`, `409` for
 a taken email. Both answer `429` once the IP is rate-limited, and neither ever returns `401`.
+
+`ForgotPassword` takes `{ email }`: `400` for an invalid format, otherwise always `200`
+`{ message }` with the same text. `ValidatePasswordReset` takes `{ token }` and answers
+`{ firstName }`. `ResetPassword` takes `{ token, password }`, answers `204`, and `400` when the
+password fails `passwordProblems`. Both answer `404` for an unknown link and `410` for a used or
+expired one.
 
 `ReactivateAccount` is public because a deactivated user cannot hold a token; the password is the
 gate, exactly as on `/Login`. A deactivated login answers `403` with `code: ACCOUNT_DEACTIVATED`
@@ -374,6 +408,8 @@ clears the session on any 401.
 
 - **Real login over a shared-secret "demo gate"** — cleaner; the demo is a legitimate user account, not a hack.
 - **Open registration replaced owner-minted invite links** — anyone can create an account in two steps (details, then password) and is signed straight in. No email verification. Next reveals whether an email is taken, which makes `/CheckEmail` an account-enumeration oracle; accepted for the usability, and slowed by counting each taken result as a failed attempt in the shared per-IP rate limit. The email check is one probe of the unique `idx_users_email` index; no cache or Bloom filter, which would not pay off at this size. The `user_invites` table is dropped in migration 015.
+- **Password reset by emailed single-use link** — open registration left no owner to re-invite someone who forgot their password. The response is the same whether or not the email has an account; links last 1 hour, and once a new link's email has gone out, older links expire, so a failed send never leaves the user without a working link. A 5-minute per-account cooldown stops someone flooding a victim's inbox. Only the token's SHA-256 is stored: 32 random bytes cannot be guessed, so no salt or work factor is needed. Validation is a pure read, and the claim plus the password update are one data-modifying CTE, so two tabs cannot both use one link. The link's base is the server-side `APP_URL`, never the request. The demo account cannot reset.
+- **A reset signs out every other session through `users.password_changed_at`, not a token blocklist** — `authenticate` already reads the user's row on every request, so comparing the JWT's `iat` costs nothing extra. `iat` has whole-second precision, so a token issued in the same second as the change is accepted; that lets the user sign in straight after resetting, at the cost of a one-second window for an older token.
 - **Password rule: 8+ characters with a lowercase letter, an uppercase letter and a number, at most 72 bytes** — 72 bytes is bcrypt's input limit; anything past it is silently ignored, so a longer password would give a false sense of strength. The rule lives in `shared` (`passwordProblems`) so the live checklist and the route cannot disagree.
 - **`OWNER_USER_ID` constant over an `is_admin` column** — there is exactly one owner; a role column buys only a hypothetical second admin and is a 10-minute migration if that ever changes.
 - **Demo = normal `user_id=2` with SQL-seeded fake data (Jan–May 2026)** — exercises the real API (incl. live category edit + save), fully isolated.
@@ -429,14 +465,24 @@ clears the session on any 401.
       `idx_users_email` (held back initially while a second branch shared the database, applied once
       that branch finished). Login resolves users by email alone, so the unique index is what keeps
       that lookup deterministic.
-- [ ] **Apply migration `015_drop_user_invites.sql` to Neon**, only after the registration code is
-      deployed, since the old code still reads and purges `user_invites`.
-- [ ] **Apply migration `016_users_email_normalised.sql` to Neon.** Safe at any time: no current
-      row breaks it (checked 2026-11-01), and it only rejects future inserts that do.
+- [x] **Migration `015_drop_user_invites.sql` applied to Neon** (2026-11-01), after the
+      registration code was deployed.
+- [x] **Migration `016_users_email_normalised.sql` applied to Neon** (2026-11-01).
 - [ ] **API Gateway route throttling on `/CheckEmail` and `/Register`** (5 req/s, burst 10). The
       per-IP `rate_limit` table only counts taken emails, so new-email checks and successful
       registrations are unthrottled. Deliberately not done in app code — an in-memory limiter only
       covers one warm Lambda container.
+- [x] **Migration `017_password_resets.sql` applied to Neon** (2026-11-01). Additive, so it was
+      safe before deploying; the new `authenticate` fails every request without it.
+- [ ] **Set `APP_URL` on the Lambda** to the Cloudflare Pages URL before deploying the reset code.
+- [ ] **API Gateway route throttling on `/ForgotPassword`**. The per-account cooldown stops inbox
+      flooding but not one IP probing many addresses.
+- [ ] **No "your password was changed" email.** Sending one after each reset would tell the real
+      owner if someone else reset their password.
+- [ ] **`/ForgotPassword` timing reveals whether an account exists** — a real account waits on
+      SMTP, an unknown email answers at once. Accepted: `/CheckEmail` already reveals this.
+- [ ] **Reset emails come from personal Gmail SMTP**, so they may land in spam and share Gmail's
+      ~500/day cap. The SES switch fixes both.
 - [ ] **No email verification** — anyone can register with an address they do not own. The real
       owner of that address then cannot register with it. Revisit with SES.
 - [ ] **Account enumeration via `/CheckEmail`** — accepted by design (§11), throttled only by the

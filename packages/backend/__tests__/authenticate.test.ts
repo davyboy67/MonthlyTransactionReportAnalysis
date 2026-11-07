@@ -129,6 +129,41 @@ describe('authenticate middleware', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it('should return 401 for a token issued before the password was changed', async () => {
+    const changedAt = new Date('2026-11-01T10:00:00.500Z');
+    (req.header as jest.Mock).mockReturnValue('Bearer old.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({
+      userId: 5,
+      iat: Math.floor(changedAt.getTime() / 1000) - 1,
+    });
+    (AppDataSource.query as jest.Mock).mockResolvedValue([
+      { is_active: true, password_changed_at: changedAt },
+    ]);
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(statusMock).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+    expect(req.userId).toBeUndefined();
+  });
+
+  it('should accept a token issued in the same second as the password change', async () => {
+    const changedAt = new Date('2026-11-01T10:00:00.900Z');
+    (req.header as jest.Mock).mockReturnValue('Bearer new.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({
+      userId: 5,
+      iat: Math.floor(changedAt.getTime() / 1000),
+    });
+    (AppDataSource.query as jest.Mock).mockResolvedValue([
+      { is_active: true, password_changed_at: changedAt },
+    ]);
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(req.userId).toBe(5);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
   it('should return 500 when the account lookup fails', async () => {
     (req.header as jest.Mock).mockReturnValue('Bearer good.token');
     (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });

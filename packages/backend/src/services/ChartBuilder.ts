@@ -1,4 +1,5 @@
 import { formatZar, THEME } from '@transaction-report/shared';
+import { escapeHtml } from './escapeHtml';
 
 const W = 495;
 
@@ -61,14 +62,6 @@ function fmt(v: number): string {
   return formatZar(v, 0);
 }
 
-function esc(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function clip(s: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
@@ -89,8 +82,8 @@ function renderVerticalBar(items: VerticalBarItem[]): string {
       const y = baseline - bH;
       return `
     <rect x="${x}" y="${y}" width="${barW}" height="${bH}" rx="4" fill="${item.color}" opacity="0.9"/>
-    <text x="${x + barW / 2}" y="${baseline + 14}" text-anchor="middle" font-family="Helvetica" font-size="9" fill="${MUTED}">${esc(item.label)}</text>
-    <text x="${x + barW / 2}" y="${baseline + 26}" text-anchor="middle" font-family="Helvetica-Bold" font-size="8" fill="${TEXT}">${esc(fmt(item.value))}</text>`;
+    <text x="${x + barW / 2}" y="${baseline + 14}" text-anchor="middle" font-family="Helvetica" font-size="9" fill="${MUTED}">${escapeHtml(item.label)}</text>
+    <text x="${x + barW / 2}" y="${baseline + 26}" text-anchor="middle" font-family="Helvetica-Bold" font-size="8" fill="${TEXT}">${escapeHtml(fmt(item.value))}</text>`;
     })
     .join('');
 
@@ -118,10 +111,10 @@ function renderHorizontalBar(items: HorizontalBarItem[]): string {
       // pass categories supply a stable colour via `item.color`.
       const color = item.color ?? PALETTE[i % PALETTE.length];
       return `
-    <text x="0" y="${barY + 11}" font-family="Helvetica" font-size="10" fill="${TEXT}">${esc(clip(item.label, 18))}</text>
+    <text x="0" y="${barY + 11}" font-family="Helvetica" font-size="10" fill="${TEXT}">${escapeHtml(clip(item.label, 18))}</text>
     <rect x="${labelW}" y="${barY}" width="${barAreaW}" height="${barH}" rx="3" fill="${GREY}" opacity="0.5"/>
     <rect x="${labelW}" y="${barY}" width="${bW}" height="${barH}" rx="3" fill="${color}" opacity="0.9"/>
-    <text x="${labelW + barAreaW + 6}" y="${barY + 11}" font-family="Helvetica" font-size="9" fill="${MUTED}">${esc(fmt(item.value))}</text>`;
+    <text x="${labelW + barAreaW + 6}" y="${barY + 11}" font-family="Helvetica" font-size="9" fill="${MUTED}">${escapeHtml(fmt(item.value))}</text>`;
     })
     .join('');
 
@@ -160,11 +153,11 @@ function renderHorizontalComparison(items: ComparisonBarItem[]): string {
         : '';
 
       return `
-    <text x="0" y="${barY + 9}" font-family="Helvetica" font-size="10" fill="${TEXT}">${esc(clip(item.label, 18))}</text>
+    <text x="0" y="${barY + 9}" font-family="Helvetica" font-size="10" fill="${TEXT}">${escapeHtml(clip(item.label, 18))}</text>
     <rect x="${labelW}" y="${barY}" width="${budgetW}" height="${trackH}" rx="3" fill="${GREY}" opacity="0.6"/>
     <rect x="${labelW}" y="${barY}" width="${actualW}" height="${trackH}" rx="3" fill="${fillColor}" opacity="0.85"/>
     ${overLabel}
-    <text x="${labelW}" y="${barY + trackH + 10}" font-family="Helvetica" font-size="8" fill="${MUTED}">${esc(fmt(item.actual))} / ${esc(fmt(item.budget))}</text>`;
+    <text x="${labelW}" y="${barY + trackH + 10}" font-family="Helvetica" font-size="8" fill="${MUTED}">${escapeHtml(fmt(item.actual))} / ${escapeHtml(fmt(item.budget))}</text>`;
     })
     .join('');
 

@@ -1,10 +1,5 @@
 import { Router, Request, Response } from "express";
-import {
-  EMAIL_PATTERN,
-  MAX_EMAIL_LENGTH,
-  MAX_NAME_LENGTH,
-  passwordProblems,
-} from "@transaction-report/shared";
+import { isValidEmail, MAX_NAME_LENGTH } from "@transaction-report/shared";
 import {
   AccountDeactivatedError,
   AccountNotDeletableError,
@@ -15,14 +10,8 @@ import {
   UserNotFoundError,
 } from "../services/AuthService";
 import { authenticate } from "../middleware/authenticate";
-
-function isValidEmail(email: unknown): email is string {
-  return (
-    typeof email === "string" &&
-    email.trim().length <= MAX_EMAIL_LENGTH &&
-    EMAIL_PATTERN.test(email.trim())
-  );
-}
+import { describeError } from "../services/describeError";
+import { passwordError } from "./accountValidation";
 
 function isValidName(name: unknown): name is string {
   return typeof name === "string" && name.trim() !== "" && name.trim().length <= MAX_NAME_LENGTH;
@@ -62,7 +51,7 @@ export function createAuthRouter(authService: AuthService): Router {
           }),
         });
       }
-      console.error("Login failed:", error);
+      console.error("Login failed:", describeError(error));
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -87,7 +76,7 @@ export function createAuthRouter(authService: AuthService): Router {
       if (error instanceof TooManyAttemptsError) {
         return res.status(429).json({ error: error.message });
       }
-      console.error("Reactivation failed:", error);
+      console.error("Reactivation failed:", describeError(error));
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -109,7 +98,7 @@ export function createAuthRouter(authService: AuthService): Router {
       if (error instanceof TooManyAttemptsError) {
         return res.status(429).json({ error: error.message });
       }
-      console.error("Email check failed:", error);
+      console.error("Email check failed:", describeError(error));
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -133,9 +122,9 @@ export function createAuthRouter(authService: AuthService): Router {
       if (typeof password !== "string") {
         return res.status(400).json({ error: "password is required" });
       }
-      const problems = passwordProblems(password);
-      if (problems.length > 0) {
-        return res.status(400).json({ error: `Password needs: ${problems.join(", ")}` });
+      const passwordProblem = passwordError(password);
+      if (passwordProblem) {
+        return res.status(400).json({ error: passwordProblem });
       }
       if (!req.ip) {
         return res.status(400).json({ error: "Could not determine the client address" });
@@ -150,7 +139,7 @@ export function createAuthRouter(authService: AuthService): Router {
       if (error instanceof TooManyAttemptsError) {
         return res.status(429).json({ error: error.message });
       }
-      console.error("Registration failed:", error);
+      console.error("Registration failed:", describeError(error));
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -163,7 +152,7 @@ export function createAuthRouter(authService: AuthService): Router {
       if (error instanceof UserNotFoundError) {
         return res.status(404).json({ error: error.message });
       }
-      console.error("Failed to load profile:", error);
+      console.error("Failed to load profile:", describeError(error));
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -179,7 +168,7 @@ export function createAuthRouter(authService: AuthService): Router {
       if (error instanceof UserNotFoundError) {
         return res.status(404).json({ error: error.message });
       }
-      console.error("Failed to request account deletion:", error);
+      console.error("Failed to request account deletion:", describeError(error));
       res.status(500).json({ error: "Internal server error" });
     }
   });

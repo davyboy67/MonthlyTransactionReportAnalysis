@@ -4,3 +4,15 @@
   color: var(--text-tertiary);
   text-align: center;
 }
+
+.login-card__notice {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--data-income);
+}
+
+.login-card__forgot {
+  align-self: flex-end;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}

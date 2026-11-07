@@ -1,5 +1,6 @@
 import request from 'supertest';
 import express from 'express';
+import { QueryFailedError } from 'typeorm';
 import jwt from 'jsonwebtoken';
 import { createAuthRouter } from '../src/routes/authRoutes';
 import { AppDataSource } from '../src/database/dataSource';
@@ -376,6 +377,21 @@ describe('Auth API Routes', () => {
 
       expect(response.status).toBe(400);
       expect(mockAuthService.register).not.toHaveBeenCalled();
+    });
+
+    it('should not log query parameters when the database fails', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockAuthService.register.mockRejectedValue(
+        new QueryFailedError('INSERT INTO users', ['secret-password-hash'], new Error('connection lost'))
+      );
+
+      const response = await request(app).post('/api/v1/Register').send(valid);
+
+      const logged = JSON.stringify(errorSpy.mock.calls);
+      errorSpy.mockRestore();
+      expect(response.status).toBe(500);
+      expect(logged).toContain('connection lost');
+      expect(logged).not.toContain('secret-password-hash');
     });
 
     it('should return 409 when the email is already registered', async () => {

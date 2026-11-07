@@ -2,15 +2,15 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   apiClient,
-  EMAIL_PATTERN,
   EMAIL_TAKEN_MESSAGE,
   MAX_EMAIL_LENGTH,
   MAX_NAME_LENGTH,
-  PASSWORD_RULES,
+  isNewPasswordReady,
+  isValidEmail,
   toApiError,
 } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
-import './RegisterPage.css';
+import { PasswordFields } from '../../molecules/passwordFields/PasswordFields';
 
 interface RegisterPageProps {
   onRegistered: () => void;
@@ -44,7 +44,7 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
       setError('Please fill in every field');
       return;
     }
-    if (!EMAIL_PATTERN.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Please enter a valid email address');
       return;
     }
@@ -64,11 +64,7 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
     }
   };
 
-  const checklist = [
-    ...PASSWORD_RULES.map(rule => ({ label: rule.label, met: rule.isMet(password) })),
-    { label: 'Passwords match', met: password !== '' && password === confirm },
-  ];
-  const canCreate = checklist.every(item => item.met) && !submitting;
+  const canCreate = isNewPasswordReady(password, confirm) && !submitting;
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -99,37 +95,12 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
           {/* Distinct keys stop React reusing Back as the details step's submit button, which the
               browser would then submit at the end of the same click. */}
           <form key="password" className="auth-card__form" onSubmit={handleCreate}>
-            <label className="auth-card__label">
-              Password
-              <input
-                type="password"
-                className="auth-card__input"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                autoComplete="new-password"
-                autoFocus
-              />
-            </label>
-
-            <label className="auth-card__label">
-              Confirm password
-              <input
-                type="password"
-                className="auth-card__input"
-                value={confirm}
-                onChange={e => setConfirm(e.target.value)}
-                autoComplete="new-password"
-              />
-            </label>
-
-            <ul className="register-card__checklist" aria-label="Password requirements">
-              {checklist.map(({ label, met }) => (
-                <li key={label} className={met ? 'register-card__rule--met' : undefined}>
-                  <span aria-hidden="true">{met ? '✓' : '•'}</span> {label}
-                  <span className="visually-hidden">{met ? ' (done)' : ' (not yet)'}</span>
-                </li>
-              ))}
-            </ul>
+            <PasswordFields
+              password={password}
+              confirm={confirm}
+              onPasswordChange={setPassword}
+              onConfirmChange={setConfirm}
+            />
 
             {error && (
               <div className="tab-error-text" role="alert">
@@ -210,7 +181,7 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
           {emailTaken && (
             <div className="tab-error-text" role="alert">
               {EMAIL_TAKEN_MESSAGE}.{' '}
-              <button type="button" className="register-card__link" onClick={onCancel}>
+              <button type="button" className="auth-card__link" onClick={onCancel}>
                 Sign in instead
               </button>
             </div>

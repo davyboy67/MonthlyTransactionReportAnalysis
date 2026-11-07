@@ -29,9 +29,13 @@ function setToken(token: string): void {
   globalScope.localStorage?.setItem(TOKEN_KEY, token);
 }
 
+// Tabs share localStorage but each keeps its own token, so a stale tab must not remove the token
+// of a login made in another tab.
 function clearToken(): void {
+  if (globalScope.localStorage?.getItem(TOKEN_KEY) === authToken) {
+    globalScope.localStorage?.removeItem(TOKEN_KEY);
+  }
   authToken = null;
-  globalScope.localStorage?.removeItem(TOKEN_KEY);
 }
 
 function emitLogout(): void {
@@ -143,6 +147,17 @@ export const apiClient = {
     const response = await api.post('/Register', request);
     setToken(response.data.token);
     return response.data;
+  },
+  forgotPassword: async (email: string): Promise<{ message: string }> => {
+    const response = await api.post('/ForgotPassword', { email });
+    return response.data;
+  },
+  validatePasswordReset: async (token: string): Promise<{ firstName: string }> => {
+    const response = await api.post('/ValidatePasswordReset', { token });
+    return response.data;
+  },
+  resetPassword: async (token: string, password: string): Promise<void> => {
+    await api.post('/ResetPassword', { token, password });
   },
   saveReportAnalysis: async (reportAnalysis: IReportAnalysis) => {
     try {

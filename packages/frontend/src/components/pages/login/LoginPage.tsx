@@ -7,9 +7,11 @@ import './LoginPage.css';
 interface LoginPageProps {
   onLoggedIn: () => void;
   onRegister: () => void;
+  onForgotPassword: () => void;
+  notice?: string;
 }
 
-export function LoginPage({ onLoggedIn, onRegister }: LoginPageProps) {
+export function LoginPage({ onLoggedIn, onRegister, onForgotPassword, notice }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +108,12 @@ export function LoginPage({ onLoggedIn, onRegister }: LoginPageProps) {
         <h1 className="auth-card__title">Transaction Report</h1>
         <p className="auth-card__subtitle">Sign in to view your dashboard</p>
 
+        {notice && (
+          <p className="login-card__notice" role="status">
+            {notice}
+          </p>
+        )}
+
         <form className="auth-card__form" onSubmit={handleSubmit}>
           <label className="auth-card__label">
             Email
@@ -132,6 +140,15 @@ export function LoginPage({ onLoggedIn, onRegister }: LoginPageProps) {
               autoComplete="current-password"
             />
           </label>
+
+          <button
+            type="button"
+            className="auth-card__link login-card__forgot"
+            onClick={onForgotPassword}
+            disabled={submitting}
+          >
+            Forgot password?
+          </button>
 
           {error && (
             <div className="tab-error-text" role="alert">

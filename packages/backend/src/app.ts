@@ -16,6 +16,10 @@ import { ScheduledReportService } from './services/ScheduledReportService';
 import { createReportRouter } from './routes/reportRoutes';
 import { AuthService } from './services/AuthService';
 import { createAuthRouter } from './routes/authRoutes';
+import { PasswordResetRepository } from './repositories/passwordResetRepository';
+import { PasswordResetService } from './services/PasswordResetService';
+import { createPasswordResetRouter } from './routes/passwordResetRoutes';
+import { describeError } from './services/describeError';
 import { FeedbackRepository } from './repositories/feedbackRepository';
 import { FeedbackService } from './services/FeedbackService';
 import { createFeedbackRouter } from './routes/feedbackRoutes';
@@ -87,12 +91,15 @@ export async function createApp(): Promise<Application> {
   const authService = new AuthService(AppDataSource, rateLimitService);
   const authRouter = createAuthRouter(authService);
 
+  const passwordResetService = new PasswordResetService(new PasswordResetRepository(AppDataSource));
+  const passwordResetRouter = createPasswordResetRouter(passwordResetService);
+
   const feedbackRepository = new FeedbackRepository(AppDataSource);
   const feedbackService = new FeedbackService(feedbackRepository);
   const feedbackRouter = createFeedbackRouter(feedbackService);
 
-  app.use('/api/v1', authRouter);
-  app.use('/:stage/api/v1', authRouter);
+  app.use('/api/v1', authRouter, passwordResetRouter);
+  app.use('/:stage/api/v1', authRouter, passwordResetRouter);
 
   // One chain per prefix, so authenticate's account lookup runs once per request.
   app.use('/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter, feedbackRouter);
@@ -106,7 +113,7 @@ export async function createApp(): Promise<Application> {
   );
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('Unhandled error:', err);
+    console.error('Unhandled error:', describeError(err));
     res.status(500).json({
       error: 'Internal server error',
       ...(process.env.NODE_ENV === 'development' && { details: err.message }),

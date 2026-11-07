@@ -87,7 +87,7 @@ export const UNDELETABLE_USER_IDS = [OWNER_USER_ID, DEMO_USER_ID];
 
 // The demo account's email is "admin", and anyone can sign in to it, so it can neither receive
 // email nor be trusted to send any.
-function canUseEmail(userId: number): boolean {
+export function canUseEmail(userId: number): boolean {
   return userId !== DEMO_USER_ID;
 }
 
@@ -122,6 +122,10 @@ function isUniqueViolation(error: unknown): boolean {
   const code = (error as { code?: string })?.code;
   const driverCode = (error as { driverError?: { code?: string } })?.driverError?.code;
   return code === '23505' || driverCode === '23505';
+}
+
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
 }
 
 export function signToken(userId: number): string {
@@ -197,7 +201,7 @@ export class AuthService {
   async register(input: RegisterInput, ipAddress: string): Promise<LoginResult> {
     await this.assertNotRateLimited(ipAddress);
 
-    const passwordHash = await bcrypt.hash(input.password, 10);
+    const passwordHash = await hashPassword(input.password);
 
     let user: Users;
     try {

@@ -7,7 +7,7 @@ editable transactions view, PDF reports, and an optional monthly email. Currency
 is ZAR. The app is multi-user behind a login, and ships with a public **demo account**.
 
 The backend runs as a single AWS Lambda function (Express via `@vendia/serverless-express`);
-the frontend is a static React/Vite SPA deployed to GitHub Pages.
+the frontend is a static React/Vite SPA deployed to Cloudflare Pages.
 
 ## Features
 
@@ -25,7 +25,7 @@ the frontend is a static React/Vite SPA deployed to GitHub Pages.
 
 **Backend** — Node.js + TypeScript · Express 5 · TypeORM · PostgreSQL (Neon) · AWS Lambda + API Gateway (HTTP API) · `@vendia/serverless-express` · `jsonwebtoken` + `bcryptjs` (auth) · `pdfkit` (reports) · `nodemailer` (email)
 
-**Frontend** — React 19 + TypeScript · Vite · Recharts · deployed to GitHub Pages via `gh-pages`
+**Frontend** — React 19 + TypeScript · Vite · Recharts · deployed to Cloudflare Pages
 
 **Shared** — a TypeScript library (dual CJS + ESM build) holding shared types, the `apiClient`, and the parsing/analysis services used by both ends.
 
@@ -128,10 +128,8 @@ npm run frontend:dev   # Vite dev server
 
 ## Deployment
 
-### Frontend (GitHub Pages)
-```bash
-npm run deploy         # builds frontend and publishes dist/ via gh-pages
-```
+### Frontend (Cloudflare Pages)
+Cloudflare Pages builds and publishes the frontend on every push to `main`; there is no deploy command.
 
 ### Backend (AWS Lambda)
 ```bash

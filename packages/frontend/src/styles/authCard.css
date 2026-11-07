@@ -60,3 +60,13 @@
   margin-top: var(--space-1);
   width: 100%;
 }
+
+.auth-card__link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

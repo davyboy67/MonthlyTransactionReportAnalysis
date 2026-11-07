@@ -4,6 +4,7 @@ import { AppDataSource } from "../database/dataSource";
 
 interface TokenPayload {
   userId: number;
+  iat: number;
 }
 
 export async function authenticate(
@@ -39,12 +40,13 @@ export async function authenticate(
   }
 
   // A valid signature is not enough: tokens live 7 days and must stop working the moment the
-  // account is deactivated.
-  let rows: Array<{ is_active: boolean }>;
+  // account is deactivated or its password is reset.
+  let rows: Array<{ is_active: boolean; password_changed_at: Date | null }>;
   try {
-    rows = await AppDataSource.query("SELECT is_active FROM users WHERE user_id = $1", [
-      payload.userId,
-    ]);
+    rows = await AppDataSource.query(
+      "SELECT is_active, password_changed_at FROM users WHERE user_id = $1",
+      [payload.userId],
+    );
   } catch (error) {
     console.error("Failed to check account status:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -53,6 +55,13 @@ export async function authenticate(
 
   if (!rows[0]?.is_active) {
     res.status(401).json({ error: "Account is not active" });
+    return;
+  }
+
+  // iat has whole-second precision, so a token signed in the same second as the reset still counts.
+  const changedAt = rows[0].password_changed_at;
+  if (changedAt && payload.iat < Math.floor(changedAt.getTime() / 1000)) {
+    res.status(401).json({ error: "Password has changed" });
     return;
   }
 

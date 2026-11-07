@@ -114,7 +114,7 @@ Currency context is ZAR. Now multi-user via login.
 ## Stack (npm-workspaces monorepo)
 
 - `packages/backend` — Express 5 + TypeORM + Postgres (Neon). Deployed to AWS Lambda + API Gateway.
-- `packages/frontend` — React 19 + Vite. Deployed to GitHub Pages.
+- `packages/frontend` — React 19 + Vite. Deployed to Cloudflare Pages (builds on push to `main`).
 - `packages/shared` — TS library (dual CJS+ESM build): shared types, `apiClient`, parsing/analysis.
 - **Not Next.js.** SPA + separate Express API. `next()` in code = Express middleware.
 
@@ -138,6 +138,10 @@ Currency context is ZAR. Now multi-user via login.
 - Fixed users: `user_id=1` = owner (real data); `user_id=2` = demo, login **`admin`/`admin`**, SQL-seeded fake data.
 - Anyone else self-registers (no invites, no email verification): `/CheckEmail` then `/Register`, both public
   and never 401. Password rule is `passwordProblems` in `shared`; emails go through `normaliseEmail`.
+- Forgot password: `/ForgotPassword` (always the same reply) emails `${APP_URL}?reset=<token>` (1 h,
+  single-use, 5-min cooldown, not for the demo). `/ResetPassword` sets `users.password_changed_at`;
+  `authenticate` rejects tokens with an older `iat`, which signs out every other session.
+  `APP_URL` is server-side only, never from the request.
 - Identity is server-authoritative — never trust a client-supplied userId.
 - Active branch: `feature/auth-demo-account` (off `main`).
 
