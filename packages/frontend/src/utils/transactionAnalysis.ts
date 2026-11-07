@@ -26,10 +26,9 @@ export interface IncomeSource {
   allTransactions: TopTransaction[];
 }
 
-export interface DrawdownMilestone {
-  kind: 'spent' | 'halfway';
-  percentOfIncome: number;
-}
+export type DrawdownMilestone =
+  | { kind: 'spent' | 'halfway'; percentOfIncome: number }
+  | { kind: 'income'; amount: number };
 
 export interface DrawdownPoint {
   date: Date;
@@ -39,6 +38,7 @@ export interface DrawdownPoint {
 }
 
 const SPENT_MILESTONE_PERCENTS = [25, 50, 75];
+const MIN_INCOME_MILESTONE_SHARE = 0.05;
 
 function startOfDay(value: Date | string): Date {
   const date = new Date(value);
@@ -68,11 +68,23 @@ export function getDrawdown(
   if (transactions.length === 0) return [];
 
   const outflowByDay = new Map<string, number>();
+  const incomeByDay = new Map<string, number>();
+  let firstIncomeDay: Date | null = null;
   for (const t of transactions) {
-    if (t.Type !== TransactionType.Expense && t.Type !== TransactionType.Savings) continue;
-    const key = dayKey(startOfDay(t.Date));
-    outflowByDay.set(key, (outflowByDay.get(key) ?? 0) + t.Amount);
+    const day = startOfDay(t.Date);
+    let byDay: Map<string, number>;
+    if (t.Type === TransactionType.Income) {
+      byDay = incomeByDay;
+      if (!firstIncomeDay || day < firstIncomeDay) firstIncomeDay = day;
+    } else if (t.Type === TransactionType.Expense || t.Type === TransactionType.Savings) {
+      byDay = outflowByDay;
+    } else {
+      continue;
+    }
+    const key = dayKey(day);
+    byDay.set(key, (byDay.get(key) ?? 0) + t.Amount);
   }
+  const firstIncomeKey = firstIncomeDay ? dayKey(firstIncomeDay) : null;
 
   const payDate = startOfDay(previousPayDate);
   const closingPayDate = startOfDay(nextPayDate);
@@ -88,23 +100,32 @@ export function getDrawdown(
 
   const points: DrawdownPoint[] = [];
   let spent = 0;
+  // Spending dated before the salary posts still draws on it, so the cycle's first income
+  // counts from the first day rather than leaving the line below zero until it lands.
+  let received = firstIncomeKey ? roundCents(incomeByDay.get(firstIncomeKey) ?? 0) : 0;
   for (let day = payDate; day <= end; day = addDays(day, 1)) {
     if (day > lastPlottedDay) {
       points.push({ date: day, spent: null, remaining: null, milestones: [] });
       continue;
     }
 
-    spent = roundCents(spent + (outflowByDay.get(dayKey(day)) ?? 0));
+    const key = dayKey(day);
+    const incomeToday = incomeByDay.get(key) ?? 0;
+    if (key !== firstIncomeKey) received = roundCents(received + incomeToday);
+    spent = roundCents(spent + (outflowByDay.get(key) ?? 0));
     const milestones: DrawdownMilestone[] = [];
 
+    if (incomeToday > 0 && incomeToday >= MIN_INCOME_MILESTONE_SHARE * totalIncome) {
+      milestones.push({ kind: 'income', amount: roundCents(incomeToday) });
+    }
     while (pendingPercents.length > 0 && spent >= (pendingPercents[0] / 100) * totalIncome) {
       milestones.push({ kind: 'spent', percentOfIncome: pendingPercents.shift()! });
     }
-    if (totalIncome > 0 && dayKey(day) === halfwayKey) {
+    if (totalIncome > 0 && key === halfwayKey) {
       milestones.push({ kind: 'halfway', percentOfIncome: (spent / totalIncome) * 100 });
     }
 
-    points.push({ date: day, spent, remaining: roundCents(totalIncome - spent), milestones });
+    points.push({ date: day, spent, remaining: roundCents(received - spent), milestones });
   }
 
   return points;

@@ -139,18 +139,111 @@ describe("getDrawdown", () => {
     expect(points[29].date).toEqual(new Date(2026, 1, 24));
   });
 
-  it("accumulates expenses and savings but not income", () => {
+  it("counts expenses and savings as spending, but not income", () => {
     const points = drawdown([
       salary,
       expense(new Date(2026, 0, 27), 100),
       makeTransaction({ Date: new Date(2026, 0, 28), Amount: 50, Type: TransactionType.Savings }),
       makeTransaction({ Date: new Date(2026, 0, 28), Amount: 500, Type: TransactionType.Income }),
-    ]);
+    ], 1500);
 
     expect(pointOn(points, new Date(2026, 0, 26))?.spent).toBe(0);
     expect(pointOn(points, new Date(2026, 0, 27))?.spent).toBe(100);
     expect(pointOn(points, new Date(2026, 0, 28))?.spent).toBe(150);
-    expect(pointOn(points, new Date(2026, 0, 28))?.remaining).toBe(850);
+    expect(pointOn(points, new Date(2026, 0, 28))?.remaining).toBe(1350);
+  });
+
+  it("ignores transactions without a known type", () => {
+    const untyped = makeTransaction({
+      Date: new Date(2026, 0, 27),
+      Amount: 50,
+      Type: undefined as unknown as TransactionType,
+    });
+
+    const points = drawdown([salary, untyped]);
+
+    expect(pointOn(points, new Date(2026, 0, 27))?.spent).toBe(0);
+    expect(pointOn(points, new Date(2026, 0, 27))?.remaining).toBe(1000);
+  });
+
+  it("counts the first income from the start of the cycle when spending comes before it", () => {
+    const points = drawdown([
+      expense(new Date(2026, 0, 26), 200),
+      makeTransaction({ Date: new Date(2026, 0, 27), Amount: 1000, Type: TransactionType.Income }),
+    ]);
+
+    expect(pointOn(points, new Date(2026, 0, 26))?.remaining).toBe(800);
+    expect(pointOn(points, new Date(2026, 0, 27))?.remaining).toBe(800);
+    expect(pointOn(points, new Date(2026, 0, 27))?.milestones).toEqual([
+      { kind: "income", amount: 1000 },
+    ]);
+  });
+
+  it("keeps both milestones when income and a spending threshold fall on the same day", () => {
+    const points = drawdown([
+      salary,
+      makeTransaction({ Date: new Date(2026, 0, 26), Amount: 300, Type: TransactionType.Savings }),
+    ]);
+
+    expect(points[0].milestones).toEqual([
+      { kind: "income", amount: 1000 },
+      { kind: "spent", percentOfIncome: 25 },
+    ]);
+  });
+
+  it("adds a small credit such as a refund to the line without marking it", () => {
+    const refund = makeTransaction({
+      Date: new Date(2026, 0, 30),
+      Amount: 12.5,
+      Type: TransactionType.Income,
+    });
+
+    const points = drawdown([salary, refund], 1012.5);
+
+    expect(pointOn(points, new Date(2026, 0, 30))?.remaining).toBe(1012.5);
+    expect(pointOn(points, new Date(2026, 0, 30))?.milestones).toEqual([]);
+  });
+
+  it("adds income to what is left on the day it lands, marking each payment", () => {
+    const points = drawdown([
+      salary,
+      expense(new Date(2026, 0, 27), 300),
+      makeTransaction({ Date: new Date(2026, 1, 5), Amount: 500, Type: TransactionType.Income }),
+    ], 1500);
+
+    expect(pointOn(points, new Date(2026, 0, 26))?.milestones).toEqual([
+      { kind: "income", amount: 1000 },
+    ]);
+    expect(pointOn(points, new Date(2026, 0, 27))?.remaining).toBe(700);
+    expect(pointOn(points, new Date(2026, 1, 4))?.remaining).toBe(700);
+    expect(pointOn(points, new Date(2026, 1, 5))?.remaining).toBe(1200);
+    expect(pointOn(points, new Date(2026, 1, 5))?.milestones).toEqual([
+      { kind: "income", amount: 500 },
+    ]);
+  });
+
+  it("combines income received on the same day into one milestone", () => {
+    const points = drawdown([
+      salary,
+      makeTransaction({ Date: new Date(2026, 1, 5), Amount: 200, Type: TransactionType.Income }),
+      makeTransaction({ Date: new Date(2026, 1, 5), Amount: 300, Type: TransactionType.Income }),
+    ], 1500);
+
+    expect(pointOn(points, new Date(2026, 1, 5))?.milestones).toEqual([
+      { kind: "income", amount: 500 },
+    ]);
+  });
+
+  it("measures spending milestones against the whole cycle's income, not what has arrived", () => {
+    const points = drawdown([
+      salary,
+      expense(new Date(2026, 0, 27), 400),
+      makeTransaction({ Date: new Date(2026, 1, 5), Amount: 600, Type: TransactionType.Income }),
+    ], 1600);
+
+    expect(pointOn(points, new Date(2026, 0, 27))?.milestones).toEqual([
+      { kind: "spent", percentOfIncome: 25 },
+    ]);
   });
 
   it("marks each spending milestone on the first day it is reached", () => {
@@ -173,8 +266,10 @@ describe("getDrawdown", () => {
   it("leaves out milestones that are never reached", () => {
     const points = drawdown([salary, expense(new Date(2026, 1, 20), 600)]);
 
-    const percents = points.flatMap(p => p.milestones).filter(m => m.kind === "spent");
-    expect(percents.map(m => m.percentOfIncome)).toEqual([25, 50]);
+    const percents = points
+      .flatMap(p => p.milestones)
+      .flatMap(m => (m.kind === "spent" ? [m.percentOfIncome] : []));
+    expect(percents).toEqual([25, 50]);
   });
 
   it("marks the halfway day with the share of income used by then", () => {

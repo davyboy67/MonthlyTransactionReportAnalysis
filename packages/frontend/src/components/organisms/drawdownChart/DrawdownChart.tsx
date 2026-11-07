@@ -35,9 +35,14 @@ interface ChartPoint extends DrawdownPoint {
 }
 
 function describeMilestone(milestone: DrawdownMilestone): string {
-  return milestone.kind === 'halfway'
-    ? `Halfway through pay cycle: ${formatPercent(milestone.percentOfIncome, 0)} of income used`
-    : `${milestone.percentOfIncome}% of income used`;
+  switch (milestone.kind) {
+    case 'income':
+      return `Income received: ${formatZar(milestone.amount)}`;
+    case 'halfway':
+      return `Halfway through pay cycle: ${formatPercent(milestone.percentOfIncome, 0)} of income used`;
+    case 'spent':
+      return `${milestone.percentOfIncome}% of income used`;
+  }
 }
 
 export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
@@ -71,7 +76,7 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
   const halfway = points.find(p => p.milestones.some(m => m.kind === 'halfway'));
   const chartSummary = [
     `Line chart of income left from ${points[0].label} to ${points[points.length - 1].label}`,
-    ...points.flatMap(p => p.milestones.map(m => `${describeMilestone(m)} by ${p.label}`)),
+    ...points.flatMap(p => p.milestones.map(m => `${describeMilestone(m)} on ${p.label}`)),
   ].join('. ');
 
   const renderDot = ({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) => {
@@ -79,15 +84,26 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
     if (!point || point.milestones.length === 0 || cx === undefined || cy === undefined) {
       return <g key={`dot-${index}`} />;
     }
-    const isHalfwayOnly = point.milestones.every(m => m.kind === 'halfway');
+    const kinds = new Set(point.milestones.map(m => m.kind));
+    const dotFill = kinds.has('spent')
+      ? chart.series.expenses
+      : kinds.has('halfway')
+        ? chart.axis
+        : null;
     return (
-      <circle
-        key={`dot-${index}`}
-        cx={cx}
-        cy={cy}
-        r={5}
-        fill={isHalfwayOnly ? chart.axis : chart.series.expenses}
-      />
+      <g key={`dot-${index}`}>
+        {dotFill && <circle cx={cx} cy={cy} r={5} fill={dotFill} />}
+        {kinds.has('income') && (
+          <circle
+            cx={cx}
+            cy={cy}
+            r={dotFill ? 9 : 5}
+            fill="none"
+            stroke={chart.series.income}
+            strokeWidth={2}
+          />
+        )}
+      </g>
     );
   };
 
@@ -95,7 +111,7 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
     <Surface className="chart-card">
       <h2 className="chart-card__title">Income drawdown</h2>
       <p className="chart-card__desc">
-        Income left as spending and savings go out between pay days
+        Income left as money comes in and spending and savings go out between pay days
       </p>
       <div role="img" aria-label={`${chartSummary}.`}>
         <ResponsiveContainer width="100%" height={280}>
@@ -125,8 +141,8 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
                     </p>
                     <p>Spent so far: {formatZar(point.spent)}</p>
                     <p>Income left: {formatZar(point.remaining)}</p>
-                    {point.milestones.map(m => (
-                      <p key={m.kind + m.percentOfIncome} className="drawdown-tooltip__milestone">
+                    {point.milestones.map((m, i) => (
+                      <p key={`${m.kind}-${i}`} className="drawdown-tooltip__milestone">
                         {describeMilestone(m)}
                       </p>
                     ))}
