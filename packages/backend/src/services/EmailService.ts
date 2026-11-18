@@ -1,35 +1,24 @@
 import nodemailer from 'nodemailer';
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { escapeHtml } from './escapeHtml';
 import { formatMonthLabel, THEME } from '@transaction-report/shared';
 import type { FeedbackSender } from '../repositories/feedbackRepository';
 
-async function getSecret(envKey: string, account: string): Promise<string> {
-  if (process.env[envKey]) return process.env[envKey]!;
-  try {
-    const keytar = await import('keytar');
-    const all = await keytar.findCredentials(envKey);
-    const cred = all.find(c => c.account === account);
-    // Entries saved through the Windows Credential Manager UI are UTF-16, which keytar reads as UTF-8.
-    const value = cred?.password.replace(/\0/g, '');
-    if (value) return value;
-  } catch (err) {
-    console.error('[keytar] error:', err);
-  }
-  throw new Error(
-    `Secret "${envKey}" not set — add it to env vars or Windows Credential Manager under service "${envKey}", account "${account}"`
-  );
-}
+const transport = nodemailer.createTransport({
+  SES: { sesClient: new SESv2Client({ region: 'eu-central-1' }), SendEmailCommand },
+});
 
-async function createTransporter(): Promise<{ transport: nodemailer.Transporter; user: string }> {
-  const user = await getSecret('SENDER_EMAIL', 'SENDER_EMAIL');
-  const pass = await getSecret('SENDER_EMAIL_PASS', 'SENDER_EMAIL_PASS');
-  const transport = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587,
-    secure: false,
-    auth: { user, pass },
-  });
-  return { transport, user };
+function sendingIdentity() {
+  const address = process.env.SENDER_ADDRESS;
+  if (!address) {
+    throw new Error('SENDER_ADDRESS is not configured');
+  }
+  return {
+    from: `Transaction Report <${address}>`,
+    // Without this, SES is given the From header with its display name, and the Lambda role's
+    // ses:FromAddress condition only matches the bare address.
+    ses: { FromEmailAddress: address },
+  };
 }
 
 const FEEDBACK_RECIPIENT = 'davidoduntan2@gmail.com';
@@ -47,10 +36,8 @@ export async function sendFeedbackEmail(
     message,
   ].join('\n');
 
-  const { transport, user } = await createTransporter();
-
   await transport.sendMail({
-    from: user,
+    ...sendingIdentity(),
     to: FEEDBACK_RECIPIENT,
     replyTo: sender.email,
     subject: `Feedback from ${sender.name}`,
@@ -78,10 +65,8 @@ export async function sendPasswordResetEmail(
 </body>
 </html>`.trim();
 
-  const { transport, user } = await createTransporter();
-
   await transport.sendMail({
-    from: user,
+    ...sendingIdentity(),
     to,
     subject: 'Reset your Transaction Report password',
     html,
@@ -115,10 +100,8 @@ export async function sendReportEmail(
 </body>
 </html>`.trim();
 
-  const { transport, user } = await createTransporter();
-
   await transport.sendMail({
-    from: user,
+    ...sendingIdentity(),
     to,
     subject: `Your ${label} Financial Report`,
     html,

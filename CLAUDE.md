@@ -129,6 +129,8 @@ Currency context is ZAR. Now multi-user via login.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type` for type-only imports.
 - **`shared` compiles with Node libs (no DOM)** — reach browser globals via the `globalScope` shim in `apiClient.ts`.
 - Layering: thin route → service (business logic) → repository (TypeORM). Thread `userId` explicitly.
+- **Email goes through Amazon SES** (`eu-central-1`, IAM role, no password). The Lambda role's
+  `ses:FromAddress` condition names `SENDER_ADDRESS`, so change both together.
 
 ## Auth (current model)
 
@@ -147,7 +149,7 @@ Currency context is ZAR. Now multi-user via login.
 
 ## Secrets
 
-- `JWT_SECRET`, `DATABASE_URL` in root `.env` (backend reads root `.env`). Set `JWT_SECRET` as a Lambda env var for prod.
+- `JWT_SECRET`, `DATABASE_URL`, `SENDER_ADDRESS` in root `.env` (backend reads root `.env`). Set them as Lambda env vars for prod.
 - Never commit password hashes — use the gitignored `*.session.sql` scratch file. `demo_data.sql` (fake data) is safe to commit.
 
 ## Build / dev

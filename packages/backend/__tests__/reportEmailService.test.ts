@@ -100,12 +100,12 @@ describe('ReportEmailService', () => {
   });
 
   describe('when the email fails', () => {
-    it('should log the SMTP code without the recipient, and leave the claim unmarked', async () => {
+    it('should log the SES error name without the recipient, and leave the claim unmarked', async () => {
       jest.mocked(sendReportEmail).mockRejectedValue(
-        Object.assign(new Error(`Recipient rejected: ${USER_EMAIL}`), {
-          code: 'EENVELOPE',
-          responseCode: 550,
-          rejected: [USER_EMAIL],
+        Object.assign(new Error(`Email address is not verified: ${USER_EMAIL}`), {
+          name: 'MessageRejected',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
         })
       );
 
@@ -115,20 +115,20 @@ describe('ReportEmailService', () => {
 
       expect(reportRepo.markSent).not.toHaveBeenCalled();
       const logged = JSON.stringify(errorSpy.mock.calls);
-      expect(logged).toContain('EENVELOPE');
+      expect(logged).toContain('MessageRejected');
       expect(logged).not.toContain(USER_EMAIL);
     });
 
-    it('should log the message of a failure that is not an SMTP error', async () => {
+    it('should log the message of a failure that is not an AWS error', async () => {
       jest
         .mocked(sendReportEmail)
-        .mockRejectedValue(new Error('Secret "SENDER_EMAIL_PASS" not set'));
+        .mockRejectedValue(new Error('Could not load credentials from any providers'));
 
       await expect(service.sendManualReport(7, 8, 2026)).rejects.toBeInstanceOf(
         ReportEmailSendError
       );
 
-      expect(JSON.stringify(errorSpy.mock.calls)).toContain('SENDER_EMAIL_PASS');
+      expect(JSON.stringify(errorSpy.mock.calls)).toContain('Could not load credentials');
     });
   });
 

@@ -40,7 +40,6 @@ export function DeleteAccountDialog({ onClose, returnFocusTo }: DeleteAccountDia
         <li>Your name and email address</li>
         <li>Every monthly report and its transactions</li>
         <li>Your budgets</li>
-        <li>Any report PDFs generated and emailed to you</li>
       </ul>
 
       <p className="modal-note">

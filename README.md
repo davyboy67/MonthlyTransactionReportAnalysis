@@ -23,7 +23,7 @@ the frontend is a static React/Vite SPA deployed to Cloudflare Pages.
 
 ## Technology stack
 
-**Backend** — Node.js + TypeScript · Express 5 · TypeORM · PostgreSQL (Neon) · AWS Lambda + API Gateway (HTTP API) · `@vendia/serverless-express` · `jsonwebtoken` + `bcryptjs` (auth) · `pdfkit` (reports) · `nodemailer` (email)
+**Backend** — Node.js + TypeScript · Express 5 · TypeORM · PostgreSQL (Neon) · AWS Lambda + API Gateway (HTTP API) · `@vendia/serverless-express` · `jsonwebtoken` + `bcryptjs` (auth) · `pdfkit` (reports) · `nodemailer` + Amazon SES (email)
 
 **Frontend** — React 19 + TypeScript · Vite · Recharts · deployed to Cloudflare Pages
 
@@ -80,14 +80,15 @@ The backend reads the **root `.env`**. Required variables:
 ```bash
 DATABASE_URL=postgresql://user:pass@host/db?sslmode=require
 JWT_SECRET=<a long random string>     # used to sign/verify auth tokens; server-only, never commit
+SENDER_ADDRESS=noreply@finance.davidoduntan.co.za   # SES address all email is sent from
 ```
 Generate a secret with: `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`
 
 The frontend reads `packages/frontend/.env.production` for `VITE_API_URL` (the deployed API URL).
 Only `VITE_*` vars belong there — **never put `JWT_SECRET` in the frontend.**
 
-> The email feature additionally needs sender credentials (`SENDER_EMAIL`, `SENDER_EMAIL_PASS`)
-> as env vars / OS credentials; optional unless you use report emails.
+> Emails send through Amazon SES (`eu-central-1`) from `SENDER_ADDRESS`. Locally this uses your
+> AWS CLI profile, which needs permission to send as that address.
 
 ### Database setup
 The DB runs with TypeORM `synchronize: false`, so schema changes are **manual SQL migrations**:

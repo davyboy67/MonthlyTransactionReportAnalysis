@@ -73,11 +73,12 @@ describe('FeedbackService', () => {
     expect(sendFeedbackEmail).not.toHaveBeenCalled();
   });
 
-  it('should release the claim and log only the SMTP code when sending fails', async () => {
+  it('should release the claim and log only the SES error name when sending fails', async () => {
     jest.mocked(sendFeedbackEmail).mockRejectedValue(
-      Object.assign(new Error(`Sender rejected: ${SENDER.email}`), {
-        code: 'EENVELOPE',
-        responseCode: 550,
+      Object.assign(new Error(`Illegal address: ${SENDER.email}`), {
+        name: 'MessageRejected',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
       })
     );
 
@@ -85,7 +86,7 @@ describe('FeedbackService', () => {
 
     expect(feedbackRepo.releaseClaim).toHaveBeenCalledWith(11);
     const logged = JSON.stringify(errorSpy.mock.calls);
-    expect(logged).toContain('EENVELOPE');
+    expect(logged).toContain('MessageRejected');
     expect(logged).not.toContain(SENDER.email);
   });
 });

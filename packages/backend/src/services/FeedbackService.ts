@@ -1,7 +1,7 @@
 import { MAX_FEEDBACK_LENGTH } from '@transaction-report/shared';
 import type { IFeedbackRepository } from '../repositories/feedbackRepository';
 import { sendFeedbackEmail } from './EmailService';
-import { describeSmtpError } from './smtpError';
+import { describeSendError } from './sendError';
 import { UserNotFoundError } from './AuthService';
 
 export const FEEDBACK_PER_DAY = 5;
@@ -47,7 +47,7 @@ export class FeedbackService {
     try {
       await sendFeedbackEmail(userId, sender, trimmed);
     } catch (err) {
-      console.error(`[FeedbackService] Feedback from user ${userId} failed:`, describeSmtpError(err));
+      console.error(`[FeedbackService] Feedback from user ${userId} failed:`, describeSendError(err));
       await this.feedbackRepo.releaseClaim(claimId);
       throw new FeedbackSendError();
     }

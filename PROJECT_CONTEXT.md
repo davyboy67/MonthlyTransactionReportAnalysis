@@ -73,7 +73,7 @@ React component → apiClient (shared) → axios interceptor attaches Bearer tok
 
 - **Backend:** Node.js, TypeScript, Express 5, TypeORM, PostgreSQL (Neon),
   `@vendia/serverless-express`, `jsonwebtoken` + `bcryptjs` (auth), `pdfkit` + `svg-to-pdfkit`
-  (PDF), `nodemailer` (email), `multer` (uploads).
+  (PDF), `nodemailer` + `@aws-sdk/client-sesv2` (email via Amazon SES), `multer` (uploads).
 - **Frontend:** React 19, TypeScript, Vite, Recharts. Atomic-design component structure.
 - **Shared:** TypeScript library with a **dual CJS+ESM build** (two tsconfigs).
 - **Tooling:** Jest + Supertest (tests), ESLint, esbuild + archiver (Lambda bundling).
@@ -204,7 +204,7 @@ For a real account (not the demo, and not one that requested a link in the last 
 `PasswordResetService` stores the SHA-256 of a 32-byte random token in `password_resets` with a
 1-hour expiry, and emails `${APP_URL}?reset=<token>`. Only once the email has gone are the user's
 older links expired, so a failed send leaves the previous link working; the failure is logged by
-SMTP code only and never changes the response. Deactivated accounts can reset too, because
+SES error name only and never changes the response. Deactivated accounts can reset too, because
 reactivation needs the password; login then shows the reactivation screen.
 
 `App.tsx` reads `?reset=` before the auth branch, strips it from the URL and shows
@@ -244,9 +244,9 @@ CASCADE`, so the account purge needs no extra step.
   `Authorization`, which triggers an `OPTIONS` preflight — so the gateway CORS must allow the
   `authorization` header (and `content-type`), methods `GET/POST/PUT/DELETE/OPTIONS`, and the
   frontend origin.
-- **Lambda bundling:** native modules can't be bundled — `keytar` is marked external in
-  `scripts/bundle-lambda.js`. `bcryptjs` and `jsonwebtoken` are pure JS (chosen deliberately) and
-  bundle fine. pdfkit font data (`.afm`) is added to the zip by the bundle script.
+- **Lambda bundling:** native modules can't be bundled, so the backend uses none. `bcryptjs` and
+  `jsonwebtoken` are pure JS (chosen deliberately) and bundle fine, as does
+  `@aws-sdk/client-sesv2`. pdfkit font data (`.afm`) is added to the zip by the bundle script.
 - **Layering:** thin route → service (business logic) → repository (TypeORM). Thread `userId` explicitly.
 - **Frontend styling:** atomic-design components + shared tab classes in `styles/tab-shared.css`;
   design tokens in `theme/theme.ts` (exposed as CSS vars). Reuse the shared classes for new tabs.
@@ -326,6 +326,25 @@ and `scripts/report-end-of-month-target.json`, then run the purge's three comman
 its name, schedule and target file. `npm run backend:send-reports -- StartOfMonth` (or `EndOfMonth`)
 runs the same service locally and sends real email.
 
+### Email (Amazon SES, `eu-central-1`)
+
+Every email (reports, password resets, feedback) goes through SES from `SENDER_ADDRESS`
+(`noreply@finance.davidoduntan.co.za`); nothing receives mail there and no mailbox keeps copies.
+
+- **Identity** `finance.davidoduntan.co.za`: Easy DKIM, custom MAIL FROM
+  `bounce.finance.davidoduntan.co.za`. DNS lives in Cloudflare: three DKIM CNAMEs
+  (`<token>._domainkey.finance` → `<token>.dkim.amazonses.com`, DNS only), an MX and an SPF TXT
+  on `bounce.finance`, and DMARC `p=none` on `_dmarc.finance`. The apex's own
+  `v=spf1 -all` / `p=reject` records are separate and stay.
+- **Production access** granted; account-level suppression list on for bounces and complaints.
+- **Sending permission:** the Lambda execution role has the inline policy `AmazonSESPermissions`,
+  which allows `ses:SendEmail`/`ses:SendRawEmail` on the identity only when `ses:FromAddress` is
+  the sender address. Locally, sends use your AWS CLI profile.
+- **Alarms:** `SES-BounceRate-High` (`Reputation.BounceRate` > 0.02) and `SES-ComplaintRate-High`
+  (`Reputation.ComplaintRate` > 0.0005), hourly maximum, missing data not breaching, both notifying
+  the SNS topic `ses-reputation-alerts` (email subscription to the owner). The alerts carry rates
+  only, no addresses.
+
 ### Scheduled rate-limit cleanup (EventBridge)
 
 `rate_limit` holds client IPs (personal information under POPIA), so a nightly rule deletes rows
@@ -353,7 +372,9 @@ runs the same delete locally against `DATABASE_URL`.
   `JWT_SECRET` (or any secret) in the frontend** — the bundle is public and the repo is public.
 - **Never commit password hashes.** Set them via the gitignored `*.session.sql` scratch file.
   `demo_data.sql` (fake data only) is safe to commit.
-- Email feature needs sender credentials (`SENDER_EMAIL`, `SENDER_EMAIL_PASS`) as env/OS creds.
+- **`SENDER_ADDRESS`** (root `.env` locally and on the Lambda) is the address every email is sent
+  from through SES. The Lambda role's IAM condition names the same address, so change both
+  together. A send without it fails and is logged as `SENDER_ADDRESS is not configured`.
 - **`APP_URL`** (root `.env` locally, e.g. `http://localhost:5173/`; the Cloudflare Pages URL on the
   Lambda) is the base of password-reset links. It is read only on the server, never from the
   request, so a forged `Origin` cannot have a victim's token mailed as a link to another site.
@@ -415,7 +436,7 @@ clears the session on any 401.
 - **Demo = normal `user_id=2` with SQL-seeded fake data (Jan–May 2026)** — exercises the real API (incl. live category edit + save), fully isolated.
 - **JWT (stateless) over server sessions** — no session store; fits SPA + Lambda. Trade-off: no easy pre-expiry revocation (rotating `JWT_SECRET` logs everyone out).
 - **Token in `localStorage`** — simple, survives reload. Known trade-off: readable by JS (XSS exposure); a hardened setup would use httpOnly cookies + refresh tokens. Acceptable for a personal demo.
-- **`bcryptjs` + `jsonwebtoken` (pure JS)** — avoid native-module Lambda bundling pain (cf. `keytar`).
+- **`bcryptjs` + `jsonwebtoken` (pure JS)** — avoid native-module Lambda bundling pain.
 - **Per-user scoping enforced server-side** (`updateTransactionCategories` and budget saves scoped to `req.userId`) — closes cross-tenant read/write holes.
 - **Logout via `window` CustomEvent** — `apiClient` lives in framework-agnostic `shared`, so it can't touch React state directly; the event bus decouples them. (Callback-registration or a state store are the common alternatives if this grows.)
 - **CORS handled at API Gateway (HTTP API)** — one place, applies to all routes, auto-answers OPTIONS preflight; must allow the `authorization` header.
@@ -448,13 +469,13 @@ clears the session on any 401.
 - **A scheduled send runs once and is not retried** — if last month's report is missing on the day, that month's email is skipped and the user can send it with the button.
 - **Every report email claims its `report_log` row before sending, under a lock on the user's row** — a check of `report_log` that only gets its row after the 4–8 s send lets simultaneous button clicks all pass the daily cap, and lets a duplicate EventBridge delivery or a timeout after the send email someone twice. Writing the row first isn't enough on its own, because requests arriving together all run their check before any has inserted; `SELECT … FOR UPDATE` on the user's row makes them take turns, the same guard the purge uses. The row starts `email_sent = false` and is marked sent afterwards, so a failed insert means no email rather than an unrecorded one. The cost: a run that dies between claiming and sending leaves that user without that month's email. The SQL lives in `reportRepository`, per the route → service → repository layering.
 - **No report PDF is stored** — nothing ever read `report_log.pdf_data`; the PDF is reproducible from data already in Postgres; and measured Lambda peaks (138–141 MB of 256 MB) were the same whether or not a PDF was built, so storing it bought nothing and kept the most sensitive artefact in the system. Migration 009 clears the column before dropping it, because a dropped column's values stay in rows that are never rewritten. Clearing only marks the old rows dead, so `VACUUM report_log` (Postgres's command for physically removing dead rows) is run once by hand afterwards: the automatic cleanup waits for 50 dead rows, and this table has far fewer. Neon's restore history keeps the old pages until its retention window passes.
-- **Manual report emails are capped at 5 per user per 24 hours, counted in Postgres** — every email goes through one personal Gmail account with a daily sending limit, so one user scripting the button could block everyone's scheduled reports. An in-memory limiter would only cover one warm Lambda container. The count is taken inside the claim, so simultaneous clicks cannot all pass it. It counts sent emails plus claims from the last two minutes that may still be sending; failed sends don't use up the allowance.
+- **Manual report emails are capped at 5 per user per 24 hours, counted in Postgres** — every email goes out through one SES account, whose bounce and complaint rates decide whether it may keep sending, so one user scripting the button could put everyone's emails at risk. An in-memory limiter would only cover one warm Lambda container. The count is taken inside the claim, so simultaneous clicks cannot all pass it. It counts sent emails plus claims from the last two minutes that may still be sending; failed sends don't use up the allowance.
 - **The "Email this report" button only shows on months that have a report** — an empty month already says "No report for <Month>" with the upload box under it, so a button there only led to a dialog repeating it. The server's plain `404` covers the rare race.
 - **The demo account cannot email reports** — its email is `admin` and anyone can sign in to it. `canEmailReports` is computed server-side like `canDeleteAccount`, and `requireCanEmailReports` reads the same predicate.
-- **A failed report email logs the SMTP error code, not the error** — nodemailer's error lists the recipient's address, which would put every failing user's email into CloudWatch. `ReportEmailService` throws a `ReportEmailSendError` instead of the raw error.
+- **A failed email logs the SES error name and status, not the error** — an SES rejection's message can name the recipient, which would put every failing user's email into CloudWatch. `describeSendError` keeps only `name` and `httpStatusCode` for AWS service errors (those with `$fault`), so network errors still log their message, and the services throw `ReportEmailSendError` / `FeedbackSendError` instead of the raw error.
 - **Protected routers are mounted as one chain per prefix** — each `app.use('/api/v1', authenticate, router)` runs `authenticate`'s `is_active` query again, so separate mounts cost budget routes two lookups and would have cost report routes three.
 - **AI-assisted categorisation was built and then removed** — it was never able to make a successful call (no credits), so its quality was unknown, while it carried batching, a timeout budget, a consent flag, a demo-account block and an SDK dependency. Revisit once the DB-backed rules show how big the remaining gap actually is.
-- **Report emails move from personal Gmail SMTP to Amazon SES, PDF still attached** (decided 2026-10-25, not yet built) — Gmail keeps every sent report, PDF included, in the `SENDER_EMAIL` account's Sent folder, where the account purge cannot reach it, and authenticates with a long-lived app password. SES keeps no mailbox, sends with the Lambda's IAM role instead of a password, signs with DKIM, and runs in `eu-central-1` alongside the rest of the stack, so it adds no new operator or country to disclose. Cost at this volume is cents a month; leave the dedicated IP and Virtual Deliverability Manager add-ons off. A notice-only email with an in-app PDF download was considered — it would keep financial data out of inboxes entirely — but was rejected in favour of the convenience of the report arriving in the inbox. The consequence to disclose: a user's own inbox keeps the reports they were sent, and deleting the account cannot erase those.
+- **All email moved from personal Gmail SMTP to Amazon SES, PDF still attached** (decided 2026-10-25, built 2026-11-18) — Gmail kept every sent report, PDF included, in the owner's Sent folder, where the account purge cannot reach it, and authenticated with a long-lived app password. SES keeps no mailbox, sends with the Lambda's IAM role instead of a password, signs with DKIM, and runs in `eu-central-1` alongside the rest of the stack, so it adds no new operator or country to disclose. Cost at this volume is cents a month; leave the dedicated IP and Virtual Deliverability Manager add-ons off. A notice-only email with an in-app PDF download was considered — it would keep financial data out of inboxes entirely — but was rejected in favour of the convenience of the report arriving in the inbox. The consequence to disclose: a user's own inbox keeps the reports they were sent, and deleting the account cannot erase those. Reports, password resets and feedback all send from one `SENDER_ADDRESS` on the subdomain `finance.davidoduntan.co.za`, so the personal site's apex DNS is untouched and DMARC aligns without buying a domain. `FromEmailAddress` is passed as the bare address because nodemailer otherwise hands SES the From header with its display name, which the role's `ses:FromAddress` condition does not match.
 - **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
 
 ---
@@ -480,9 +501,8 @@ clears the session on any 401.
 - [ ] **No "your password was changed" email.** Sending one after each reset would tell the real
       owner if someone else reset their password.
 - [ ] **`/ForgotPassword` timing reveals whether an account exists** — a real account waits on
-      SMTP, an unknown email answers at once. Accepted: `/CheckEmail` already reveals this.
-- [ ] **Reset emails come from personal Gmail SMTP**, so they may land in spam and share Gmail's
-      ~500/day cap. The SES switch fixes both.
+      the send, an unknown email answers at once. Accepted: `/CheckEmail` already reveals this.
+- [x] **Reset emails come from personal Gmail SMTP** — now sent through SES (§8 Email).
 - [ ] **No email verification** — anyone can register with an address they do not own. The real
       owner of that address then cannot register with it. Revisit with SES.
 - [ ] **Account enumeration via `/CheckEmail`** — accepted by design (§11), throttled only by the
@@ -505,20 +525,20 @@ clears the session on any 401.
       which means the Lambda still reports success; the failure is only a `Failed to purge user N`
       or `Report for user N failed` log line. Add CloudWatch metric filters + an alarm on those two.
       `User N: no report for …` is an expected skip, not a failure — keep it out of the alarm.
-- [ ] **The delete dialog overstates what happens to emailed PDFs.** It lists "report PDFs generated
-      and emailed to you" as erased. Since migration 009 no PDF is stored at all, and any user can
-      now receive reports, so the recipient's inbox and the `SENDER_EMAIL` account's Sent folder hold
-      the only copies. Rewording is deferred until the email address changes are made.
-- [ ] **Switch report emails from Gmail SMTP to Amazon SES** (decision in §11). Everything sent through
-      `smtp.gmail.com`, PDF included, stays in the `SENDER_EMAIL` account's Sent folder, which the
-      purge cannot reach. To do: verify a sending domain in SES `eu-central-1` (DKIM records), request
-      production access, send via the Lambda's IAM role, retire `SENDER_EMAIL_PASS`, then delete the
-      reports already in the Gmail Sent folder.
+- [x] **The delete dialog overstated what happens to emailed PDFs.** The "report PDFs generated and
+      emailed to you" line is removed: no PDF is stored, so there is nothing to erase.
+- [x] **Switch all email from Gmail SMTP to Amazon SES** (decision in §11, setup in §8 Email).
+- [ ] **SES go-live.** Set `SENDER_ADDRESS` on the Lambda before deploying the SES code, then
+      send one of each email to the owner and check SPF/DKIM/DMARC pass and that CloudWatch holds no
+      addresses. Afterwards: delete the old reports from the Gmail Sent folder, revoke the Gmail
+      app password, remove the old Gmail credential env vars from the Lambda (and from Windows
+      Credential Manager if present), and after a few weeks of passing DMARC raise
+      `_dmarc.finance` to `p=quarantine`.
 - [ ] **Scheduled reports run in one invocation per period.** With a 30 s timeout and 4–8 s per
       send, one run fits a handful of users; a timeout is retried by Lambda, and the retry skips
       anyone already claimed. Two cheap savings per send if it gets tight: load the month's report
       once (`getReportForMonth` and `getReportIdForMonth` each run the same transaction-joined
-      query), and reuse one SMTP connection per run instead of opening one per email. After that,
+      query); the SES transport is already shared across sends. After that,
       raise the function timeout (direct invocations are not bound by API Gateway's 30 s), then
       fan out through SQS.
 - [ ] **No privacy policy or terms of use exists** — the deletion dialog currently carries the only
@@ -570,7 +590,7 @@ clears the session on any 401.
 - **PDF reports** (`PdfReportBuilder` + `ChartBuilder`) — build SVG charts via a generic
   `buildChartSvg(config)` API and embed them into a pdfkit document (`svg-to-pdfkit`).
 - **Report emails** (`ReportEmailService` + `EmailService`, scheduled by `ScheduledReportService`) —
-  claims a `report_log` row, builds the PDF in memory, sends it via nodemailer and discards it, then
+  claims a `report_log` row, builds the PDF in memory, sends it via nodemailer's SES transport and discards it, then
   marks the row sent. The Report Overview's "Email this report" button sends the
   viewed month and only shows on months that have a report. The monthly opt-in lives in Settings.
 
