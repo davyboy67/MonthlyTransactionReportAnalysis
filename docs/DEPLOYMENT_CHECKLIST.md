@@ -8,7 +8,7 @@ Use this checklist each time you deploy a new version of the backend to AWS Lamb
 
 - [ ] All tests pass locally: `npm test`
 - [ ] No TypeScript errors: `npm run backend:build`
-- [ ] Environment variables confirmed (`DATABASE_URL`, `NODE_ENV`)
+- [ ] Environment variables confirmed (`DATABASE_URL`, `NODE_ENV`, `SENDER_ADDRESS`)
 
 ---
 

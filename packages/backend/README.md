@@ -172,6 +172,9 @@ PORT=3001
 
 # NODE_ENV (set to "production" in Lambda environment variables)
 NODE_ENV=development
+
+# Address all email is sent from through Amazon SES (eu-central-1)
+SENDER_ADDRESS=noreply@finance.davidoduntan.co.za
 ```
 
 ## Troubleshooting

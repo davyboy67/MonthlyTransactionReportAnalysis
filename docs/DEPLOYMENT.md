@@ -21,7 +21,7 @@ This guide explains how to deploy the backend to AWS Lambda manually. No SAM CLI
    | Setting | Value |
    |---|---|
    | Function name | `TransactionReportApi` |
-   | Runtime | `Node.js 18.x` |
+   | Runtime | `Node.js 20.x` or later (the bundled AWS SDK needs 20+) |
    | Architecture | `x86_64` |
 
 4. Click **Create function**.
@@ -38,6 +38,7 @@ In the **Configuration** tab → **Environment variables**, click **Edit** and a
 |---|---|
 | `DATABASE_URL` | Your PostgreSQL connection string |
 | `NODE_ENV` | `production` |
+| `SENDER_ADDRESS` | `noreply@finance.davidoduntan.co.za`, the SES address all email is sent from (must match the execution role's `ses:FromAddress` condition) |
 
 ### 3. Set the Handler
 

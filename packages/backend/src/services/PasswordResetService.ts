@@ -6,7 +6,7 @@ import type {
 import { canUseEmail, hashPassword, normaliseEmail } from './AuthService';
 import { describeError } from './describeError';
 import { sendPasswordResetEmail } from './EmailService';
-import { describeSmtpError } from './smtpError';
+import { describeSendError } from './sendError';
 
 export const RESET_TTL_MINUTES = 60;
 export const RESET_COOLDOWN_MINUTES = 5;
@@ -81,7 +81,7 @@ export class PasswordResetService {
     } catch (err) {
       console.error(
         `[PasswordResetService] Reset email for user ${user.userId} failed:`,
-        describeSmtpError(err)
+        describeSendError(err)
       );
       await this.resetRepository.releaseLink(resetId);
       return;

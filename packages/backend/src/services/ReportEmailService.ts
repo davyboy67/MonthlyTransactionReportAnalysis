@@ -4,7 +4,7 @@ import type { IBudgetRepository } from '../repositories/budgetRepository';
 import type { IReportRepository, ReportRecipient } from '../repositories/reportRepository';
 import { buildReportPdf } from './PdfReportBuilder';
 import { sendReportEmail } from './EmailService';
-import { describeSmtpError } from './smtpError';
+import { describeSendError } from './sendError';
 
 export const MANUAL_REPORT_EMAILS_PER_DAY = 5;
 
@@ -99,7 +99,7 @@ export class ReportEmailService {
     try {
       await sendReportEmail(recipient.email, recipient.firstName, month, year, pdfBuffer);
     } catch (err) {
-      console.error(`[ReportEmailService] Email for user ${userId} failed:`, describeSmtpError(err));
+      console.error(`[ReportEmailService] Email for user ${userId} failed:`, describeSendError(err));
       throw new ReportEmailSendError();
     }
 

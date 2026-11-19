@@ -122,8 +122,12 @@ describe('PasswordResetService', () => {
       expect(sendPasswordResetEmail).not.toHaveBeenCalled();
     });
 
-    it('should swallow an SMTP failure and release the link so the user can retry', async () => {
-      jest.mocked(sendPasswordResetEmail).mockRejectedValue({ code: 'EAUTH', responseCode: 535 });
+    it('should swallow a send failure and release the link so the user can retry', async () => {
+      jest.mocked(sendPasswordResetEmail).mockRejectedValue({
+        name: 'AccessDeniedException',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 403 },
+      });
 
       await expect(service.requestReset('sam@example.com')).resolves.toBeUndefined();
 
