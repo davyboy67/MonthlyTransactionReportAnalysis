@@ -38,7 +38,7 @@ The backend supports two execution modes from the same codebase:
    ```
 
 2. **Configure database connection**:
-   - Copy the `.env.example` file to `.env` (if not exists)
+   - Create a `.env` file at the repo root (the root README lists the variables it needs)
    - Update the `DATABASE_URL` with your PostgreSQL connection string:
      ```
      DATABASE_URL="postgresql://user:password@host/database?sslmode=require"
