@@ -31,7 +31,10 @@ monthly email.
 - **Budgets:** per-category monthly targets vs actuals.
 - **Trend analysis:** metrics across recent months.
 - **Transactions tab:** list a month's transactions grouped by category; re-categorise and bulk-save.
-- **PDF reports:** server-rendered PDF of a monthly report (pdfkit + SVG charts).
+- **PDF reports:** server-rendered PDF of a monthly report (pdfkit + SVG charts) that compares the
+  month with up to 6 earlier reports: headlines, KPIs against the average, salary drawdown, top
+  categories, biggest changes with the payments behind them, budget, recurring payments and income
+  sources. The PDF is the whole report; the email body only says it is attached.
 - **Report emails:** a user can email themselves any month's report from the Report Overview tab,
   and can opt in to a monthly email of last month's report at the beginning or end of each month
   (two EventBridge rules).
@@ -121,6 +124,10 @@ packages/shared/src/
   services/                     # apiClient, dataAnalysisService, statementExtractionService
     statementParsers/           #   one parser per bank + the Bank -> parser registry
   utils/                        # format, dateUtils, TransactionInfoHandler
+  insights/                     # transactionAnalysis: single-month calculations shared by the
+                                #   dashboard and the report (top categories, income sources,
+                                #   drawdown, payee matching, spending-category rule);
+                                #   reportMonthlyInsights: report-only comparison with earlier months
   data/                         # CategoryDefinition type + budget/display helpers
   index.ts                      # public exports
 ```
@@ -476,6 +483,13 @@ clears the session on any 401.
 - **Protected routers are mounted as one chain per prefix** — each `app.use('/api/v1', authenticate, router)` runs `authenticate`'s `is_active` query again, so separate mounts cost budget routes two lookups and would have cost report routes three.
 - **AI-assisted categorisation was built and then removed** — it was never able to make a successful call (no credits), so its quality was unknown, while it carried batching, a timeout budget, a consent flag, a demo-account block and an SDK dependency. Revisit once the DB-backed rules show how big the remaining gap actually is.
 - **All email moved from personal Gmail SMTP to Amazon SES, PDF still attached** (decided 2026-10-25, built 2026-11-18) — Gmail kept every sent report, PDF included, in the owner's Sent folder, where the account purge cannot reach it, and authenticated with a long-lived app password. SES keeps no mailbox, sends with the Lambda's IAM role instead of a password, signs with DKIM, and runs in `eu-central-1` alongside the rest of the stack, so it adds no new operator or country to disclose. Cost at this volume is cents a month; leave the dedicated IP and Virtual Deliverability Manager add-ons off. A notice-only email with an in-app PDF download was considered — it would keep financial data out of inboxes entirely — but was rejected in favour of the convenience of the report arriving in the inbox. The consequence to disclose: a user's own inbox keeps the reports they were sent, and deleting the account cannot erase those. Reports, password resets and feedback all send from one `SENDER_ADDRESS` on the subdomain `finance.davidoduntan.co.za`, so the personal site's apex DNS is untouched and DMARC aligns without buying a domain. `FromEmailAddress` is passed as the bare address because nodemailer otherwise hands SES the From header with its display name, which the role's `ses:FromAddress` condition does not match.
+- **The monthly report is calculated once in `shared`, and the PDF only draws it** (2026-11) — `buildMonthlyInsights` turns the month, up to 6 earlier reports, the budget and each month's drawdown into one `MonthlyInsights` object; `PdfReportBuilder` lays it out and does no maths. The calculations are pure, so they are tested without building a PDF, and the frontend can use them if the dashboard ever shows comparisons. pdfkit + hand-built SVG was kept: it needs no headless browser or chart service on Lambda.
+- **The comparison is the average of up to 6 earlier reports, whatever the gaps** — "previous months" means the most recent reports dated before the report month, not calendar months, so a user with gaps still gets a comparison. The wording follows the data: "last month" / "the last N months" only when the reports run back without a gap, otherwise "your April 2026 report" / "your last N reports". A category missing from a month counts as R 0 in its average; a month with no drawdown is left out of the halfway average.
+- **The PDF is the report; the email carries no insight text** — a user should be able to keep the PDF in a folder and have everything, without going back to the email.
+- **"Unusual transactions" was replaced by the payments behind each increase** — the first version flagged expenses of R 1 000+ at 2× the payee's (or category's) usual amount. The thresholds were arbitrary and the category fallback flagged almost any first payment somewhere new. "Biggest changes" now lists each increased category's 3 largest payments this month, with the bank description (users recognise it more readily than the merchant) and a "New payee" mark, so every row answers a question the report has already raised.
+- **A recurring payment is a payee charged exactly once a month** — "seen in 3 months running" listed grocery shops as subscriptions. The report flags Steady / AmountChanged (≥ 5%) / New / Stopped, sorted so the 12-row cap never drops a flagged one, and the Trends tab's recurring chart uses the same once-a-month rule through the shared `chargesByPayee`.
+- **Payees are matched on a cleaned key, not the raw description** — `payeeKey` uses the merchant when there is one, and otherwise the description with masked card numbers, dates and numbers of 4+ digits removed, lowercased. Without it, a debit order whose reference changes every month never looked recurring and was always a "New payee". Two payees whose descriptions differ only by a long number now merge, which is rarer and less misleading. Not validated against real statements yet (§12).
+- **Savings is not a spending category anywhere** — `isSpendingCategory` / `isIncomeCategory` in `shared` replace four slightly different checks. The dashboard's Top Spending Categories previously included Savings, so its "% of spending" now divides by expenses only.
 - **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
 
 ---
@@ -552,6 +566,19 @@ clears the session on any 401.
 - [ ] Active branch for the auth work: `feature/auth-demo-account` (off `main`) — merge when validated.
 - [x] Deletion work (`feature/account-deletion`) merged into `main`.
 - [ ] Active branch for the report emails work: `feature/report-emails` (off `main`).
+- [ ] Active branch for the report redesign: `feature/monthly-report-insights` (off `main`).
+- [ ] **Send the redesigned report through SES once** with the owner account and check it end to
+      end. So far it has only been generated locally to a file.
+- [ ] **Check `payeeKey` against real statements** — count merchant-less transactions that match
+      across months with the raw description versus the cleaned key, and list the ones that still
+      don't, before trusting "New payee" and recurring payments on real data.
+- [ ] **A merchant rule added later splits a payee's history** — older months keep the blank
+      merchant (matched by cleaned description), newer ones get the merchant name, so for a month or
+      two the payee shows as new / stopped. Fix if it bites: re-resolve merchants with the current
+      rules (`TransactionInfoHandler`) when the report is built, without touching stored rows.
+- [ ] **`seeds/demo_data.sql` is out of date.** The demo account in Neon now has March–October 2026
+      in one consistent style (rent, debit orders, budgets), loaded by hand; the seed still holds the
+      old January–May data, and running it wipes everything newer.
 - [ ] Consider httpOnly-cookie token storage + short-lived tokens + refresh if this ever grows beyond personal use.
 - [ ] **Migration `005_standard_bank_fee_patterns.sql` is not yet applied to Neon.** Standard Bank
       names its charges differently to the patterns seeded in `004` (`FEE-ELECTRONIC ACCOUNT
@@ -587,8 +614,18 @@ clears the session on any 401.
   that transaction row only — it is not remembered, so re-uploading the month discards it.
 - **Budgets** (`organisms/budgetTab`) — per-category targets per month; "use previous budget" option;
   summary metrics. Persisted via `budget` + `budget_category`.
-- **PDF reports** (`PdfReportBuilder` + `ChartBuilder`) — build SVG charts via a generic
-  `buildChartSvg(config)` API and embed them into a pdfkit document (`svg-to-pdfkit`).
+- **PDF reports** (`ReportEmailService.buildInsights` → `buildMonthlyInsights` → `PdfReportBuilder`
+  + `ChartBuilder`) — the service loads up to 6 earlier reports (`getReportsBefore`), the month's
+  budget and each month's pay days, works out each month's drawdown, and passes it all to
+  `buildMonthlyInsights` in `shared/insights/reportMonthlyInsights.ts`. `buildReportPdf` draws the
+  result on A4: header, up to 4 headlines (`buildHeadlines`), KPI tiles, spending by month, salary
+  drawdown (line chart + milestone table), where the money went, biggest changes (with the
+  payments behind each increase), budget, recurring payments and income sources, then page
+  footers. Charts are SVG strings from `buildChartSvg(config)` replayed as vector shapes by
+  `svg-to-pdfkit`; the budget chart is split into charts of 15 categories so it never runs over a
+  footer. Tables go through `drawTable`, which repeats the header row on each new page. Thresholds
+  (R 500 + 15% for a category change, 5% for a recurring price change, row caps) are named constants
+  at the top of `reportMonthlyInsights.ts`.
 - **Report emails** (`ReportEmailService` + `EmailService`, scheduled by `ScheduledReportService`) —
   claims a `report_log` row, builds the PDF in memory, sends it via nodemailer's SES transport and discards it, then
   marks the row sent. The Report Overview's "Email this report" button sends the

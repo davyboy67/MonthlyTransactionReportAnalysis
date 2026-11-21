@@ -19,6 +19,9 @@ import {
   formatPercent,
   formatMonthShort,
   categoryColor,
+  chargesByPayee,
+  isIncomeCategory,
+  isSpendingCategory,
 } from '@transaction-report/shared';
 import type { IReportAnalysis } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
@@ -77,9 +80,7 @@ export function TrendAnalysisTab() {
   const { top5Categories, categorySpendData } = useMemo(() => {
     const totals = new Map<string, number>();
     reports.forEach(r =>
-      r.CategorySummaries.filter(
-        cs => cs.CategoryName !== 'Income' && cs.CategoryName !== 'Savings'
-      ).forEach(cs =>
+      r.CategorySummaries.filter(cs => isSpendingCategory(cs.CategoryName)).forEach(cs =>
         totals.set(cs.CategoryName, (totals.get(cs.CategoryName) ?? 0) + cs.TotalAmount)
       )
     );
@@ -99,30 +100,35 @@ export function TrendAnalysisTab() {
     return { top5Categories: top5, categorySpendData: data };
   }, [reports, monthLabels]);
 
-  // Chart 4 — Recurring transactions (merchant appears in 2+ months)
+  // Chart 4 — Recurring transactions (charged once a month, in 2+ months)
   const { recurringMerchants, recurringData } = useMemo(() => {
-    const merchantMap = new Map<string, { month: string; amount: number }[]>();
-    reports.forEach((r, i) =>
-      r.CategorySummaries.filter(cs => cs.CategoryName !== 'Income').forEach(cs =>
-        cs.Transactions.forEach(t => {
-          const key = t.Merchant || t.Description;
-          if (!merchantMap.has(key)) merchantMap.set(key, []);
-          merchantMap.get(key)!.push({ month: monthLabels[i], amount: t.Amount });
-        })
+    const months = reports.map(r =>
+      chargesByPayee(
+        r.CategorySummaries.filter(cs => !isIncomeCategory(cs.CategoryName)).flatMap(
+          cs => cs.Transactions
+        )
       )
     );
+    const keys = new Set(months.flatMap(m => [...m.keys()]));
 
-    const recurring = [...merchantMap.entries()]
-      .filter(([, entries]) => new Set(entries.map(e => e.month)).size >= 2)
-      .sort(
-        (a, b) => b[1].reduce((s, e) => s + e.amount, 0) - a[1].reduce((s, e) => s + e.amount, 0)
-      )
+    const recurring = [...keys]
+      .map(key => months.map(m => m.get(key)))
+      .filter(charges => {
+        const charged = charges.filter(c => c !== undefined);
+        return charged.length >= 2 && charged.every(c => c.count === 1);
+      })
+      .map(charges => {
+        const amounts = charges.map(c => c?.amount ?? 0);
+        const latestName = charges.filter(c => c !== undefined).at(-1)!.name;
+        return [latestName, amounts] as const;
+      })
+      .sort((a, b) => b[1].reduce((s, v) => s + v, 0) - a[1].reduce((s, v) => s + v, 0))
       .slice(0, 5);
 
-    const data = monthLabels.map(month => {
+    const data = monthLabels.map((month, i) => {
       const row: Record<string, number | string> = { month };
-      recurring.forEach(([merchant, entries]) => {
-        row[merchant] = entries.filter(e => e.month === month).reduce((s, e) => s + e.amount, 0);
+      recurring.forEach(([merchant, amounts]) => {
+        row[merchant] = amounts[i];
       });
       return row;
     });
@@ -263,7 +269,7 @@ export function TrendAnalysisTab() {
           <Surface className="trend-card trend-card--full">
             <h2 className="trend-card__title">Recurring Transactions</h2>
             <p className="trend-card__desc">
-              Merchants appearing in 2 or more months, and how their cost changes
+              Payments charged once a month, in 2 or more months, and how their cost changes
             </p>
             <div
               role="img"

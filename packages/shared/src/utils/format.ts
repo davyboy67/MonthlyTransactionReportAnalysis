@@ -22,6 +22,14 @@ export function formatZar(value: number, fractionDigits = 2): string {
   return `R ${zarFormatter(fractionDigits).format(value)}`;
 }
 
+export function formatRand(value: number): string {
+  return value < 0 ? `-${formatZar(-value, 0)}` : formatZar(value, 0);
+}
+
+export function formatRandChange(value: number): string {
+  return `${value >= 0 ? '+' : '-'}${formatZar(Math.abs(value), 0)}`;
+}
+
 export function formatZarCompact(value: number): string {
   const sign = value < 0 ? '-' : '';
   const abs = Math.abs(value);
@@ -41,6 +49,10 @@ export function formatPercent(value: number, digits = 1): string {
     percentFormatters.set(digits, formatter);
   }
   return `${formatter.format(value)}%`;
+}
+
+export function formatPercentInBrackets(percent: number | null): string {
+  return percent === null ? '' : ` (${formatPercent(Math.abs(percent), 0)})`;
 }
 
 const monthLabelFormatter = new Intl.DateTimeFormat(LOCALE, {

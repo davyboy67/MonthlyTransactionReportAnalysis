@@ -27,6 +27,10 @@ export * from './utils/dateUtils';
 export * from './utils/format';
 export * from './utils/accountRules';
 
+// Insights
+export * from './insights/transactionAnalysis';
+export * from './insights/reportMonthlyInsights';
+
 // Data
 export * from './data/categories';
 export * from './data/accountDeletion';

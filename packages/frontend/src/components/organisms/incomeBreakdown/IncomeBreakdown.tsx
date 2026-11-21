@@ -1,4 +1,4 @@
-import type { IncomeSource } from '../../../utils/transactionAnalysis';
+import type { IncomeSource } from '@transaction-report/shared';
 import { RankedList, type RankedListItem } from '../../molecules/rankedList/RankedList';
 
 interface IncomeBreakdownProps {

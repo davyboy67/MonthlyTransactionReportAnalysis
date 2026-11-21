@@ -1,6 +1,7 @@
 import { DashboardRepository } from '../src/repositories/dashboardRepository';
 import { ReportAnalysis as ReportAnalysisEntity } from '../src/entities/ReportAnalysis';
 import { Transaction as TransactionEntity } from '../src/entities/Transaction';
+import { LessThan } from 'typeorm';
 import {
   IReportAnalysis,
   TransactionType,
@@ -116,6 +117,26 @@ describe('DashboardRepository', () => {
           where: { user_id: USER_ID },
           order: { report_date: 'DESC' },
           take: 3,
+        })
+      );
+    });
+  });
+
+  describe('getReportsBefore', () => {
+    it('should fetch up to the limit of reports dated before the month, oldest first', async () => {
+      mockReportAnalysisRepo.find.mockResolvedValue([
+        { id: 2, report_date: new Date('2024-02-29'), total_income: 2, total_expenses: 0, total_savings: 0, transactions: [] },
+        { id: 1, report_date: new Date('2024-01-31'), total_income: 1, total_expenses: 0, total_savings: 0, transactions: [] },
+      ]);
+
+      const result = await repository.getReportsBefore(USER_ID, 3, 2024, 6);
+
+      expect(result.map(r => r.TotalIncome)).toEqual([1, 2]);
+      expect(mockReportAnalysisRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { user_id: USER_ID, report_date: LessThan('2024-03-01') },
+          order: { report_date: 'DESC' },
+          take: 6,
         })
       );
     });

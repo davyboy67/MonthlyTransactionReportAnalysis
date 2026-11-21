@@ -1,4 +1,12 @@
-import { IReportAnalysis, ReportNotFoundError } from '@transaction-report/shared';
+import {
+  buildMonthlyInsights,
+  getDrawdown,
+  IReportAnalysis,
+  MAX_HISTORY_MONTHS,
+  payDateInMonth,
+  ReportNotFoundError,
+} from '@transaction-report/shared';
+import type { DrawdownPoint, MonthlyInsights } from '@transaction-report/shared';
 import type { IDashboardRepository } from '../repositories/dashboardRepository';
 import type { IBudgetRepository } from '../repositories/budgetRepository';
 import type { IReportRepository, ReportRecipient } from '../repositories/reportRepository';
@@ -93,8 +101,8 @@ export class ReportEmailService {
 
   private async send(logId: number, monthlyReport: MonthlyReport): Promise<void> {
     const { userId, month, year, recipient, report } = monthlyReport;
-    const budget = await this.budgetRepo.findByUserAndMonth(userId, month, year);
-    const pdfBuffer = await buildReportPdf(report, budget, recipient.firstName, month, year);
+    const insights = await this.buildInsights(userId, month, year, report);
+    const pdfBuffer = await buildReportPdf(insights, recipient.firstName, month, year);
 
     try {
       await sendReportEmail(recipient.email, recipient.firstName, month, year, pdfBuffer);
@@ -111,5 +119,35 @@ export class ReportEmailService {
         error
       );
     }
+  }
+
+  private async buildInsights(
+    userId: number,
+    month: number,
+    year: number,
+    report: IReportAnalysis
+  ): Promise<MonthlyInsights> {
+    const [history, budget] = await Promise.all([
+      this.dashboardRepo.getReportsBefore(userId, month, year, MAX_HISTORY_MONTHS),
+      this.budgetRepo.findByUserAndMonth(userId, month, year),
+    ]);
+    const [currentDrawdown, ...historyDrawdowns] = await Promise.all(
+      [report, ...history].map(r => this.drawdownFor(userId, r))
+    );
+    return buildMonthlyInsights({ current: report, history, budget, currentDrawdown, historyDrawdowns });
+  }
+
+  private async drawdownFor(userId: number, report: IReportAnalysis): Promise<DrawdownPoint[]> {
+    const reportDate = new Date(report.Date);
+    const month = reportDate.getUTCMonth() + 1;
+    const year = reportDate.getUTCFullYear();
+    const payDays = await this.dashboardRepo.resolvePayDays(userId, month, year);
+    if (!payDays) return [];
+    return getDrawdown(
+      report.CategorySummaries,
+      report.TotalIncome,
+      payDateInMonth(year, month - 2, payDays.previousMonth),
+      payDateInMonth(year, month - 1, payDays.targetMonth)
+    );
   }
 }

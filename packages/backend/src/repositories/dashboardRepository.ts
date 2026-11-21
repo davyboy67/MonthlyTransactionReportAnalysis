@@ -1,4 +1,4 @@
-import { Repository, DataSource, In } from 'typeorm';
+import { Repository, DataSource, In, LessThan } from 'typeorm';
 import { ReportAnalysis as ReportAnalysisEntity } from '../entities/ReportAnalysis';
 import { Transaction as TransactionEntity } from '../entities/Transaction';
 import {
@@ -34,6 +34,12 @@ export interface IDashboardRepository {
   getReportForMonth(userId: number, month: number, year: number): Promise<IReportAnalysis | null>;
   getReportIdForMonth(userId: number, month: number, year: number): Promise<number | null>;
   getLastNMonthsReports(userId: number, n: number): Promise<IReportAnalysis[]>;
+  getReportsBefore(
+    userId: number,
+    month: number,
+    year: number,
+    limit: number
+  ): Promise<IReportAnalysis[]>;
   saveDashboardDetails(userId: number, reportAnalysis: IReportAnalysis): Promise<void>;
   updateTransactionCategories(
     userId: number,
@@ -119,6 +125,22 @@ export class DashboardRepository implements IDashboardRepository {
       relations: ['transactions'],
       order: { report_date: 'DESC' },
       take: n,
+    });
+    return reports.reverse().map(r => this.convertReport(r));
+  }
+
+  async getReportsBefore(
+    userId: number,
+    month: number,
+    year: number,
+    limit: number
+  ): Promise<IReportAnalysis[]> {
+    const start = toUtcDateString(new Date(Date.UTC(year, month - 1, 1)));
+    const reports = await this.reportAnalysisRepository.find({
+      where: { user_id: userId, report_date: LessThan(start as unknown as Date) },
+      relations: ['transactions'],
+      order: { report_date: 'DESC' },
+      take: limit,
     });
     return reports.reverse().map(r => this.convertReport(r));
   }

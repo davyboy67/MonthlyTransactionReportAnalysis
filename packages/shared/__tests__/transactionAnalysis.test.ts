@@ -1,5 +1,11 @@
-import { getDrawdown, getIncomeSources, getTopCategories } from "../src/utils/transactionAnalysis";
-import { ICategorySummary, ITransaction, TransactionType } from "@transaction-report/shared";
+import {
+  chargesByPayee,
+  getDrawdown,
+  getIncomeSources,
+  getTopCategories,
+  payeeKey,
+} from "../src/insights/transactionAnalysis";
+import { ICategorySummary, ITransaction, TransactionType } from "../src";
 
 const makeTransaction = (overrides: Partial<ITransaction> = {}): ITransaction => ({
   Date: new Date(2026, 6, 1),
@@ -312,9 +318,10 @@ describe("getDrawdown", () => {
 });
 
 describe("getTopCategories", () => {
-  it("excludes the Income category", () => {
+  it("excludes the Income and Savings categories", () => {
     const summaries = [
       makeSummary("Income", 5000, [makeTransaction({ Amount: 5000 })]),
+      makeSummary("Savings", 1000, [makeTransaction({ Amount: -1000 })]),
       makeSummary("Groceries", 200, [makeTransaction({ Amount: -200 })]),
     ];
 
@@ -359,5 +366,51 @@ describe("getTopCategories", () => {
     expect(categories[0].allTransactions).toHaveLength(7);
     expect(categories[0].topTransactions[0].amount).toBe(-1);
     expect(categories[0].allTransactions[6].amount).toBe(-7);
+  });
+});
+
+describe("payeeKey", () => {
+  const keyOf = (Description: string, Merchant = "") =>
+    payeeKey(makeTransaction({ Description, Merchant }));
+
+  it("uses the merchant when there is one, ignoring case", () => {
+    expect(keyOf("POS PURCHASE NETFLIX.COM", "Netflix")).toBe("netflix");
+  });
+
+  it("matches descriptions that differ only by a reference number", () => {
+    expect(keyOf("DEBIT ORDER OLD MUTUAL LIFE 88412307")).toBe(
+      keyOf("DEBIT ORDER OLD MUTUAL LIFE 88412399")
+    );
+  });
+
+  it("drops masked card numbers and dates", () => {
+    expect(keyOf("CHECKERSHYPER SANDTON       400738******0000")).toBe("checkershyper sandton");
+    expect(keyOf("PAYMENT TO GYM 03/09")).toBe("payment to gym");
+    expect(keyOf("PAYMENT TO GYM 2026-09-03")).toBe("payment to gym");
+  });
+
+  it("keeps short numbers that are part of the name", () => {
+    expect(keyOf("7-ELEVEN STORE 12")).toBe("7-eleven store 12");
+  });
+
+  it("falls back to the whole description when nothing is left", () => {
+    expect(keyOf("12345678")).toBe("12345678");
+  });
+});
+
+describe("chargesByPayee", () => {
+  it("adds up and counts each payee's charges, keeping the first name seen", () => {
+    const charges = chargesByPayee([
+      makeTransaction({ Description: "DEBIT ORDER INSURER 1111", Amount: 300 }),
+      makeTransaction({ Description: "DEBIT ORDER INSURER 2222", Amount: 200 }),
+      makeTransaction({ Description: "Groceries", Merchant: "Checkers", Amount: 50 }),
+    ]);
+
+    expect(charges.get("debit order insurer")).toEqual({
+      name: "DEBIT ORDER INSURER 1111",
+      amount: 500,
+      count: 2,
+    });
+    expect(charges.get("checkers")).toEqual({ name: "Checkers", amount: 50, count: 1 });
   });
 });

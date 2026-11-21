@@ -1,4 +1,4 @@
-import type { TopCategory } from "../../../utils/transactionAnalysis";
+import type { TopCategory } from "@transaction-report/shared";
 import { RankedList, type RankedListItem } from "../../molecules/rankedList/RankedList";
 
 interface TopCategoriesProps {

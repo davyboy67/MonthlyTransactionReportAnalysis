@@ -25,6 +25,7 @@ describe('DashboardService', () => {
       getReportForMonth: jest.fn(),
       getReportIdForMonth: jest.fn(),
       getLastNMonthsReports: jest.fn(),
+      getReportsBefore: jest.fn(),
       saveDashboardDetails: jest.fn(),
       updateTransactionCategories: jest.fn(),
       getTransactionsByIds: jest.fn().mockResolvedValue([]),

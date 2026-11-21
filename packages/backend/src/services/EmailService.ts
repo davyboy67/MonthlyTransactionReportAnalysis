@@ -94,7 +94,6 @@ export async function sendReportEmail(
 <body style="font-family:Arial,Helvetica,sans-serif;color:${t.textPrimary};max-width:560px;margin:0 auto;padding:24px;background-color:${t.surfacePage}">
   <h2 style="color:${t.textPrimary};margin-bottom:8px">Hi ${firstName},</h2>
   <p style="color:${t.textSecondary};margin-top:0">Your <strong>${label}</strong> financial report is attached.</p>
-  <p style="color:${t.textSecondary}">It includes a summary of your income, expenses, savings, a breakdown of where your income came from, and how your spending compared to your budget this month.</p>
   <hr style="border:none;border-top:1px solid ${t.borderHairline};margin:24px 0">
   <p style="font-size:12px;color:${t.textTertiary}">This report was generated automatically by Transaction Report.</p>
 </body>

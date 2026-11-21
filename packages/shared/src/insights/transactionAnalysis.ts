@@ -1,5 +1,6 @@
-import { TransactionType } from '@transaction-report/shared';
-import type { ICategorySummary, ITransaction } from '@transaction-report/shared';
+import { TransactionType } from '../models/ITransaction';
+import type { ITransaction } from '../models/ITransaction';
+import type { ICategorySummary } from '../models/IReportAnalysis';
 
 export interface TopTransaction {
   date: Date;
@@ -53,8 +54,55 @@ function dayKey(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-function roundCents(value: number): number {
+export function roundCents(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+export function payeeName(t: ITransaction): string {
+  return t.Merchant || t.Description;
+}
+
+const MASKED_CARD_NUMBER = /\d*\*+\d*/g;
+const DATE_IN_TEXT = /\b\d{1,4}[/.-]\d{1,2}(?:[/.-]\d{1,4})?\b/g;
+const REFERENCE_NUMBER = /\d{4,}/g;
+
+export function payeeKey(t: ITransaction): string {
+  if (t.Merchant) return t.Merchant.toLowerCase().trim();
+  const cleaned = t.Description.replace(MASKED_CARD_NUMBER, ' ')
+    .replace(DATE_IN_TEXT, ' ')
+    .replace(REFERENCE_NUMBER, ' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || t.Description.toLowerCase().trim();
+}
+
+export interface PayeeCharges {
+  name: string;
+  amount: number;
+  count: number;
+}
+
+export function chargesByPayee(transactions: ITransaction[]): Map<string, PayeeCharges> {
+  const charges = new Map<string, PayeeCharges>();
+  for (const t of transactions) {
+    const key = payeeKey(t);
+    const previous = charges.get(key);
+    charges.set(key, {
+      name: previous?.name ?? payeeName(t),
+      amount: roundCents((previous?.amount ?? 0) + t.Amount),
+      count: (previous?.count ?? 0) + 1,
+    });
+  }
+  return charges;
+}
+
+export function isIncomeCategory(name: string): boolean {
+  return name.toLowerCase().trim() === 'income';
+}
+
+export function isSpendingCategory(name: string): boolean {
+  return !isIncomeCategory(name) && name.toLowerCase().trim() !== 'savings';
 }
 
 export function getDrawdown(
@@ -163,14 +211,14 @@ function buildIncomeSource(
 
 export function getIncomeSources(categorySummaries: ICategorySummary[]): IncomeSource[] {
   const incomeTransactions = categorySummaries
-    .filter(s => s.CategoryName === 'Income')
+    .filter(s => isIncomeCategory(s.CategoryName))
     .flatMap(s => s.Transactions || []);
 
   const totalIncome = incomeTransactions.reduce((sum, t) => sum + t.Amount, 0);
 
   const grouped = new Map<string, ITransaction[]>();
   for (const t of incomeTransactions) {
-    const name = t.Merchant || t.Description;
+    const name = payeeName(t);
     const entry = grouped.get(name) ?? [];
     entry.push(t);
     grouped.set(name, entry);
@@ -185,7 +233,7 @@ export function getTopCategories(
   categorySummaries: ICategorySummary[],
   limit: number = 5
 ): TopCategory[] {
-  const expenseCategories = categorySummaries.filter(s => s.CategoryName !== 'Income');
+  const expenseCategories = categorySummaries.filter(s => isSpendingCategory(s.CategoryName));
 
   const totalSpending = expenseCategories.reduce((sum, s) => sum + s.TotalAmount, 0);
 

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiClient, formatZar, formatMonthLabel, toApiError } from '@transaction-report/shared';
+import {
+  apiClient,
+  formatZar,
+  formatMonthLabel,
+  getIncomeSources,
+  getTopCategories,
+  toApiError,
+} from '@transaction-report/shared';
 import type { Bank, CyclePayDays, IReportAnalysis, UserProfile } from '@transaction-report/shared';
 import type { CategoryBreakdownItem, IMonthlySummary } from '../../../types';
 import { CategorySummary } from '../../organisms/categorySummary';
@@ -21,7 +28,6 @@ import { useMonthSelection } from '../../../hooks/useMonthSelection';
 import { BudgetTab } from '../../organisms/budgetTab/BudgetTab';
 import { TrendAnalysisTab } from '../../organisms/trendAnalysisTab/TrendAnalysisTab';
 import { TransactionsTab } from '../../organisms/transactionsTab/TransactionsTab';
-import { getTopCategories, getIncomeSources } from '../../../utils/transactionAnalysis';
 import {
   CaretDown,
   ChatCircleText,

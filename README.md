@@ -16,7 +16,7 @@ the frontend is a static React/Vite SPA deployed to Cloudflare Pages.
 - **Budgets** — set per-category budget targets per month and compare against actuals.
 - **Trend analysis** — spending trends across recent months.
 - **Transactions tab** — list a month's transactions grouped by category and re-categorise them (bulk save).
-- **PDF reports** — server-generated PDF of a monthly report.
+- **PDF reports** — server-generated PDF of a monthly report that compares the month with up to 6 earlier ones: headlines, income/spending/savings against the average, salary drawdown, biggest category changes and the payments behind them, budget, and recurring payments.
 - **Report emails** — email yourself any month's report, or opt in to a monthly email of last month's report at the beginning or end of the month (AWS EventBridge).
 - **Report logging** — every emailed report is recorded in a `report_log` table (who it was for and how it was sent; the PDF is not stored).
 - **Authentication** — username/password login (JWT), multi-user data isolation, plus a seeded demo account.
@@ -54,6 +54,7 @@ the frontend is a static React/Vite SPA deployed to Cloudflare Pages.
 │   │       ├── App.tsx               # auth gate (login vs dashboard)
 │   │       └── components/pages/     # login, dashboard, ...
 │   └── shared/                       # shared types, apiClient, parsing/analysis (dual CJS+ESM build)
+│       └── src/insights/             # calculations shared by the dashboard and the PDF report
 ├── scripts/
 │   └── bundle-lambda.js              # packages backend for Lambda deployment
 ├── package.json                      # npm-workspaces root

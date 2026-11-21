@@ -1,7 +1,11 @@
-import { formatZar, THEME } from '@transaction-report/shared';
+import { formatZar, formatZarCompact, THEME } from '@transaction-report/shared';
 import { escapeHtml } from './escapeHtml';
 
 const W = 495;
+const LINE_CHART_HEIGHT = 180;
+const VERTICAL_BAR_CHART_HEIGHT = 150;
+const X_LABEL_COUNT = 6;
+const MAX_VERTICAL_BAR_WIDTH = 56;
 
 // A PDF page is white, so the light theme is correct here regardless of which
 // theme the user has selected in the app.
@@ -31,10 +35,17 @@ export interface ComparisonBarItem {
   budget: number;
 }
 
+export interface LinePoint {
+  label: string;
+  value: number | null;
+  markers: Array<'income' | 'spent' | 'halfway'>;
+}
+
 export type ChartConfig =
   | { type: 'vertical-bar'; items: VerticalBarItem[] }
   | { type: 'horizontal-bar'; items: HorizontalBarItem[] }
-  | { type: 'horizontal-comparison'; items: ComparisonBarItem[] };
+  | { type: 'horizontal-comparison'; items: ComparisonBarItem[] }
+  | { type: 'line'; points: LinePoint[] };
 
 export function buildChartSvg(config: ChartConfig): string {
   switch (config.type) {
@@ -44,17 +55,21 @@ export function buildChartSvg(config: ChartConfig): string {
       return renderHorizontalBar(config.items);
     case 'horizontal-comparison':
       return renderHorizontalComparison(config.items);
+    case 'line':
+      return renderLine(config.points);
   }
 }
 
 export function chartHeight(config: ChartConfig): number {
   switch (config.type) {
     case 'vertical-bar':
-      return 180;
+      return VERTICAL_BAR_CHART_HEIGHT;
     case 'horizontal-bar':
       return config.items.length * 32 + 10;
     case 'horizontal-comparison':
       return config.items.length * 36 + 32;
+    case 'line':
+      return LINE_CHART_HEIGHT;
   }
 }
 
@@ -67,10 +82,10 @@ function clip(s: string, max: number): string {
 }
 
 function renderVerticalBar(items: VerticalBarItem[]): string {
-  const H = 180;
-  const maxBarH = 120;
+  const H = VERTICAL_BAR_CHART_HEIGHT;
+  const maxBarH = H - 60;
   const maxVal = Math.max(...items.map(i => i.value), 1);
-  const barW = Math.floor((W - 40) / items.length - 20);
+  const barW = Math.min(Math.floor((W - 40) / items.length - 20), MAX_VERTICAL_BAR_WIDTH);
   const totalBarsW = items.length * barW;
   const gap = (W - totalBarsW) / (items.length + 1);
   const baseline = H - 36;
@@ -164,5 +179,75 @@ function renderHorizontalComparison(items: ComparisonBarItem[]): string {
   return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
   ${legend}
   ${rows}
+</svg>`;
+}
+
+function renderLine(points: LinePoint[]): string {
+  const H = LINE_CHART_HEIGHT;
+  const axisW = 52;
+  const top = 14;
+  const bottom = H - 22;
+  const plotW = W - axisW - 8;
+  const plotH = bottom - top;
+  const values = points.flatMap(p => (p.value === null ? [] : [p.value]));
+  const minV = Math.min(0, ...values);
+  const maxV = Math.max(1, ...values);
+  const x = (i: number) =>
+    axisW + (points.length <= 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
+  const y = (v: number) => top + ((maxV - v) / (maxV - minV)) * plotH;
+
+  const ticks = [maxV, (maxV + minV) / 2, minV];
+  if (minV < 0) ticks.push(0);
+  const grid = ticks
+    .map(
+      v => `
+    <line x1="${axisW}" y1="${y(v)}" x2="${W - 8}" y2="${y(v)}" stroke="${GREY}" stroke-width="${v === 0 ? 1 : 0.5}"/>
+    <text x="${axisW - 6}" y="${y(v) + 3}" text-anchor="end" font-family="Helvetica" font-size="8" fill="${MUTED}">${escapeHtml(formatZarCompact(v))}</text>`
+    )
+    .join('');
+
+  let path = '';
+  let penDown = false;
+  points.forEach((p, i) => {
+    if (p.value === null) {
+      penDown = false;
+      return;
+    }
+    path += `${penDown ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)} `;
+    penDown = true;
+  });
+
+  const labelEvery = Math.max(1, Math.ceil(points.length / X_LABEL_COUNT));
+  const xLabels = points
+    .map((p, i) =>
+      i % labelEvery === 0
+        ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${x(i) > W - 30 ? 'end' : 'middle'}" font-family="Helvetica" font-size="8" fill="${MUTED}">${escapeHtml(p.label)}</text>`
+        : ''
+    )
+    .join('');
+
+  const markers = points
+    .map((p, i) =>
+      p.markers
+        .map(marker => {
+          if (marker === 'halfway') {
+            return `
+    <line x1="${x(i)}" y1="${top}" x2="${x(i)}" y2="${bottom}" stroke="${MUTED}" stroke-width="0.75" stroke-dasharray="3 3"/>
+    <text x="${x(i)}" y="${top - 4}" text-anchor="middle" font-family="Helvetica" font-size="8" fill="${MUTED}">Halfway</text>`;
+          }
+          if (p.value === null) return '';
+          return marker === 'income'
+            ? `<circle cx="${x(i)}" cy="${y(p.value)}" r="4.5" fill="none" stroke="${GREEN}" stroke-width="1.5"/>`
+            : `<circle cx="${x(i)}" cy="${y(p.value)}" r="3" fill="${RED}"/>`;
+        })
+        .join('')
+    )
+    .join('');
+
+  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+  ${grid}
+  <path d="${path.trim()}" fill="none" stroke="${GREEN}" stroke-width="1.75"/>
+  ${markers}
+  ${xLabels}
 </svg>`;
 }

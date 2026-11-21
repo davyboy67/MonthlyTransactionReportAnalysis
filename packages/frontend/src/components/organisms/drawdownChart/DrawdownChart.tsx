@@ -15,13 +15,17 @@ import {
   formatPercent,
   formatZar,
   formatZarCompact,
+  getDrawdown,
   payDateInMonth,
 } from '@transaction-report/shared';
-import type { CyclePayDays, IReportAnalysis } from '@transaction-report/shared';
+import type {
+  CyclePayDays,
+  DrawdownMilestone,
+  DrawdownPoint,
+  IReportAnalysis,
+} from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
 import { useChartTheme } from '../../../theme/useTheme';
-import { getDrawdown } from '../../../utils/transactionAnalysis';
-import type { DrawdownMilestone, DrawdownPoint } from '../../../utils/transactionAnalysis';
 import './DrawdownChart.css';
 
 interface DrawdownChartProps {
