@@ -640,7 +640,7 @@ clears the session on any 401.
 - [ ] Active branch for the auth work: `feature/auth-demo-account` (off `main`) — merge when validated.
 - [x] Deletion work (`feature/account-deletion`) merged into `main`.
 - [ ] Active branch for the report emails work: `feature/report-emails` (off `main`).
-- [ ] Active branch for the report redesign: `feature/monthly-report-insights` (off `main`).
+- [x] Report redesign (`feature/monthly-report-insights`) merged into `main` and built.
 - [ ] **Send the redesigned report through SES once** with the owner account and check it end to
       end. So far it has only been generated locally to a file.
 - [ ] **Check `payeeKey` against real statements** — count merchant-less transactions that match

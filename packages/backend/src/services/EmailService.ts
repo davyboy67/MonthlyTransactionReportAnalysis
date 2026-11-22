@@ -21,7 +21,7 @@ function sendingIdentity() {
   };
 }
 
-const FEEDBACK_RECIPIENT = 'davidoduntan2@gmail.com';
+const FEEDBACK_RECIPIENT = process.env.FEEDBACK_RECIPIENT;
 
 export async function sendFeedbackEmail(
   userId: number,
