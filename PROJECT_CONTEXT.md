@@ -325,8 +325,14 @@ npm run build:all          # shared → backend → frontend
 
 # deploy
 # frontend: Cloudflare Pages builds on every push to main (npm run deploy is retired)
-npm run backend:lambda     # build + bundle backend → packages/backend/dist/lambda-bundle/, then upload to Lambda
+# backend: GitHub Actions (deploy-backend.yml) tests and deploys on pushes to main that touch
+#          backend/shared/lockfile/Lambda scripts; run new migrations BEFORE pushing
+npm run backend:deploy     # manual: build shared + bundle backend, then upload to Lambda via the AWS CLI
 ```
+
+GitHub Actions signs in to AWS through the OIDC role `mtra-github-deploy` (secret
+`AWS_DEPLOY_ROLE_ARN`), limited to `lambda:UpdateFunctionCode` on this function and to the `main`
+branch. Setup: `docs/DEPLOYMENT.md` step 5. `test.yml` runs the tests on every push to main and on PRs.
 
 Requires **Node 20.19+** (Vite 7). Tests: `npm test`. Lint: `npm run lint`.
 

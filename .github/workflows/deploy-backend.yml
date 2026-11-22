@@ -1,0 +1,40 @@
+name: Deploy backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/backend/**
+      - packages/shared/**
+      - package.json
+      - package-lock.json
+      - scripts/bundle-lambda.js
+      - scripts/deploy-lambda.js
+      - .github/workflows/deploy-backend.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run shared:build
+      - run: npm test
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-central-1
+      - run: npm run backend:deploy

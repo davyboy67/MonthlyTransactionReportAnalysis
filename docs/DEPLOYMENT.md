@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This guide explains how to deploy the backend to AWS Lambda manually. No SAM CLI or complex tooling is required.
+This guide explains how the backend is deployed to AWS Lambda. Pushes to `main` that change backend or shared code deploy automatically through GitHub Actions; the manual steps below still work. No SAM CLI or complex tooling is required.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ This guide explains how to deploy the backend to AWS Lambda manually. No SAM CLI
 
    | Setting | Value |
    |---|---|
-   | Function name | `TransactionReportApi` |
+   | Function name | `MonthlyTransactionReportAnalysis` |
    | Runtime | `Node.js 20.x` or later (the bundled AWS SDK needs 20+) |
    | Architecture | `x86_64` |
 
@@ -66,6 +66,24 @@ A Function URL gives you a direct HTTPS endpoint without needing API Gateway.
 
 If you prefer API Gateway, see the [AWS documentation](https://docs.aws.amazon.com/lambda/latest/dg/services-apigateway.html) for setup instructions. The Lambda handler is compatible with both Function URLs and API Gateway proxy integration.
 
+### 5. Let GitHub Actions Deploy (OIDC)
+
+`.github/workflows/deploy-backend.yml` signs in to AWS with an IAM role that only this repository's
+`main` branch can assume, and that may only update this one function's code. No AWS keys are stored
+in GitHub.
+
+Fill your account ID into `<ACCOUNT_ID>` in `scripts/github-deploy-trust-policy.json` and
+`scripts/github-deploy-permissions.json` (locally, don't commit it), then run:
+
+```bash
+aws iam create-open-id-connect-provider --url https://token.actions.githubusercontent.com --client-id-list sts.amazonaws.com
+aws iam create-role --role-name mtra-github-deploy --assume-role-policy-document file://scripts/github-deploy-trust-policy.json
+aws iam put-role-policy --role-name mtra-github-deploy --policy-name UpdateLambdaCode --policy-document file://scripts/github-deploy-permissions.json
+gh secret set AWS_DEPLOY_ROLE_ARN --body "arn:aws:iam::<ACCOUNT_ID>:role/mtra-github-deploy"
+```
+
+The first command fails with `EntityAlreadyExists` if the account already trusts GitHub; that's fine.
+
 ---
 
 ## Building the Lambda Package
@@ -94,7 +112,7 @@ packages/backend/dist/lambda-bundle/
 
 ### Option 1: AWS Console Upload
 
-1. Navigate to your `TransactionReportApi` function in the Lambda console.
+1. Navigate to your `MonthlyTransactionReportAnalysis` function in the Lambda console.
 2. In the **Code** tab, click **Upload from** → **.zip file**.
 3. Create a ZIP archive of the **contents** of `packages/backend/dist/lambda-bundle/` (not the folder itself):
 
@@ -127,7 +145,7 @@ cd ../../../..
 
 # Deploy
 aws lambda update-function-code \
-  --function-name TransactionReportApi \
+  --function-name MonthlyTransactionReportAnalysis \
   --zip-file fileb://lambda-deployment.zip
 ```
 
@@ -155,6 +173,17 @@ curl -X POST https://<FUNCTION_URL>/api/v1/SaveReportInformation \
 ---
 
 ## Updating the Deployment
+
+A push to `main` that touches `packages/backend/`, `packages/shared/`, `package.json`,
+`package-lock.json` or the Lambda scripts runs the tests and, if they pass, runs
+`npm run backend:deploy` from GitHub Actions. Frontend-only pushes don't deploy the backend. To
+redeploy without a code change, use **Run workflow** on the "Deploy backend" workflow in the
+Actions tab.
+
+**Run any new SQL migration against the database before pushing.** The new code is live a few
+minutes after the push, and the database is `synchronize: false`.
+
+To deploy by hand instead:
 
 1. Make your code changes.
 2. Re-run the build and bundle:

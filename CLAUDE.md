@@ -123,7 +123,8 @@ Currency context is ZAR. Now multi-user via login.
 - **`shared` has a dual build:** after editing `shared`, run
   `npm run build --workspace=@transaction-report/shared` (builds CJS + ESM). `tsc -b` alone is insufficient.
 - **DB is `synchronize: false`** — schema changes need a manual SQL migration in
-  `packages/backend/src/database/migrations/`. Editing an entity alone does nothing.
+  `packages/backend/src/database/migrations/`. Editing an entity alone does nothing. The backend
+  auto-deploys on push to `main` (GitHub Actions), so the migration must be run before pushing.
 - **Routes mount twice** — `/api/v1` (local) and `/:stage/api/v1` (API Gateway stage path). Update both.
 - **Protected routes go behind the `authenticate` middleware**; public ones (login, registration, reactivation) don't.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type` for type-only imports.
