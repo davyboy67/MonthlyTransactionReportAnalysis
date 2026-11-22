@@ -2,20 +2,33 @@ import { useEffect, useState } from 'react';
 import { apiClient, REPORT_SEND_PERIOD_OPTIONS } from '@transaction-report/shared';
 import type { ReportConfig, ReportSendPeriod } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
+import { ChangeEmailForm } from '../changeEmailForm/ChangeEmailForm';
 import './SettingsDialog.css';
 
 interface SettingsDialogProps {
   returnFocusTo?: React.RefObject<HTMLElement | null>;
   canEmailReports: boolean;
+  email: string;
+  pendingEmail: string | null;
+  onEmailChangeRequested: () => void;
   onClose: () => void;
 }
 
-export function SettingsDialog({ canEmailReports, onClose, returnFocusTo }: SettingsDialogProps) {
+export function SettingsDialog({
+  canEmailReports,
+  email,
+  pendingEmail,
+  onEmailChangeRequested,
+  onClose,
+  returnFocusTo,
+}: SettingsDialogProps) {
   const [savedReportConfig, setSavedReportConfig] = useState<ReportConfig | null>(null);
   const [reportConfig, setReportConfig] = useState<ReportConfig | null>(null);
   const [loadingReportConfig, setLoadingReportConfig] = useState(canEmailReports);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [changingEmail, setChangingEmail] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!canEmailReports) return;
@@ -42,6 +55,8 @@ export function SettingsDialog({ canEmailReports, onClose, returnFocusTo }: Sett
     reportConfig?.autoSend !== savedReportConfig?.autoSend ||
     reportConfig?.sendPeriod !== savedReportConfig?.sendPeriod;
 
+  const awaitingConfirmation = sentTo ?? pendingEmail;
+
   const handleSave = async () => {
     setSaving(true);
     setError(null);
@@ -58,6 +73,37 @@ export function SettingsDialog({ canEmailReports, onClose, returnFocusTo }: Sett
 
   return (
     <Modal title="Settings" onClose={onClose} returnFocusTo={returnFocusTo}>
+      <div className="modal-field">
+        <span>Email</span>
+        <span className="settings-dialog__email">{email}</span>
+      </div>
+
+      {awaitingConfirmation && (
+        <p className="modal-note" role="status">
+          We sent a link to {awaitingConfirmation}. Your email stays {email} until you click it.
+        </p>
+      )}
+
+      {changingEmail ? (
+        <ChangeEmailForm
+          onSent={address => {
+            setSentTo(address);
+            setChangingEmail(false);
+            onEmailChangeRequested();
+          }}
+          onCancel={() => setChangingEmail(false)}
+          cancelLabel="Keep current email"
+        />
+      ) : (
+        <button
+          type="button"
+          className="tab-ghost-btn settings-dialog__change-email"
+          onClick={() => setChangingEmail(true)}
+        >
+          Change email
+        </button>
+      )}
+
       {reportConfig && (
         <div className="settings-dialog__reports">
           <label className="modal-field">

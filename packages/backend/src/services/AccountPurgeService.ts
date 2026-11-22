@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
-import { DELETION_RETENTION_DAYS } from '@transaction-report/shared';
+import { DELETION_RETENTION_DAYS, UNVERIFIED_ACCOUNT_DAYS } from '@transaction-report/shared';
+import { UNDELETABLE_USER_IDS } from './AuthService';
 
 // Explicit order rather than cascades, whose rules for reportanalysis and transaction are not
 // in this repo. user_pay_day, report_config and report_log are NO ACTION and would otherwise
@@ -16,18 +17,26 @@ function deleteStatements(userId: number): Array<[string, unknown[]]> {
     [`DELETE FROM budget WHERE user_id = $1`, [userId]],
     [`DELETE FROM user_pay_day WHERE user_id = $1`, [userId]],
     [`DELETE FROM report_config WHERE user_id = $1`, [userId]],
+    [`DELETE FROM email_verifications WHERE user_id = $1`, [userId]],
     [`DELETE FROM users WHERE user_id = $1`, [userId]],
   ];
 }
+
+// Accounts past their deletion window, and signups whose email was never confirmed, which frees
+// a mistyped or squatted address.
+const PURGE_DUE = `user_id <> ALL($1)
+  AND (deletion_requested_at < NOW() - make_interval(days => $2)
+       OR (email_verified_at IS NULL AND created_at < NOW() - make_interval(days => $3)))`;
+
+const PURGE_DUE_PARAMS = [UNDELETABLE_USER_IDS, DELETION_RETENTION_DAYS, UNVERIFIED_ACCOUNT_DAYS];
 
 export class AccountPurgeService {
   constructor(private readonly dataSource: DataSource) {}
 
   async purgeExpiredAccounts(): Promise<number[]> {
     const expiredAccounts: Array<{ user_id: number }> = await this.dataSource.query(
-      `SELECT user_id FROM users
-        WHERE deletion_requested_at < NOW() - make_interval(days => $1)`,
-      [DELETION_RETENTION_DAYS],
+      `SELECT user_id FROM users WHERE ${PURGE_DUE}`,
+      PURGE_DUE_PARAMS,
     );
 
     const purgedUserIds: number[] = [];
@@ -36,17 +45,15 @@ export class AccountPurgeService {
       await runner.connect();
       await runner.startTransaction();
       try {
-        // Re-checked under a row lock so a reactivation since the SELECT above wins.
+        // Re-checked under a row lock so a reactivation or confirmation since the SELECT above wins.
         const stillExpired = await runner.query(
-          `SELECT user_id FROM users
-            WHERE user_id = $1 AND deletion_requested_at < NOW() - make_interval(days => $2)
-              FOR UPDATE`,
-          [user_id, DELETION_RETENTION_DAYS],
+          `SELECT user_id FROM users WHERE ${PURGE_DUE} AND user_id = $4 FOR UPDATE`,
+          [...PURGE_DUE_PARAMS, user_id],
         );
 
         if (stillExpired.length === 0) {
           await runner.rollbackTransaction();
-          console.log(`[AccountPurgeService] Skipped user ${user_id}: deletion no longer pending`);
+          console.log(`[AccountPurgeService] Skipped user ${user_id}: no longer due for purging`);
           continue;
         }
 

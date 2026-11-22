@@ -164,6 +164,32 @@ describe('authenticate middleware', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [true, new Date('2026-11-22T00:00:00Z')],
+    [false, null],
+  ])('should set req.emailVerified to %s from the account row', async (expected, verifiedAt) => {
+    (req.header as jest.Mock).mockReturnValue('Bearer good.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
+    (AppDataSource.query as jest.Mock).mockResolvedValue([
+      { is_active: true, email_verified_at: verifiedAt },
+    ]);
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(req.emailVerified).toBe(expected);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('should read the verification status in the same query as the account status', async () => {
+    (req.header as jest.Mock).mockReturnValue('Bearer good.token');
+    (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });
+
+    await authenticate(req as Request, res as Response, next);
+
+    expect(AppDataSource.query).toHaveBeenCalledTimes(1);
+    expect((AppDataSource.query as jest.Mock).mock.calls[0][0]).toContain('email_verified_at');
+  });
+
   it('should return 500 when the account lookup fails', async () => {
     (req.header as jest.Mock).mockReturnValue('Bearer good.token');
     (mockedJwt.verify as jest.Mock).mockReturnValue({ userId: 5 });

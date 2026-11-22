@@ -16,3 +16,13 @@
 .settings-dialog__error {
   margin-top: var(--space-4);
 }
+
+.settings-dialog__email {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.settings-dialog__change-email {
+  margin-top: var(--space-3);
+}

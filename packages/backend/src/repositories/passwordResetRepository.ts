@@ -99,6 +99,8 @@ export class PasswordResetRepository implements IPasswordResetRepository {
     passwordHash: string,
     changedAt: Date
   ): Promise<number | null> {
+    // The reset link proves the account's current address, and cancelling outstanding email
+    // links stops whoever held the account from moving it to an address of theirs afterwards.
     const rows: Array<{ user_id: number }> = await this.dataSource.query(
       `WITH claimed AS (
          UPDATE password_resets SET used_at = NOW()
@@ -106,9 +108,16 @@ export class PasswordResetRepository implements IPasswordResetRepository {
          RETURNING user_id
        ),
        updated AS (
-         UPDATE users SET password_hash = $2, password_changed_at = $3
+         UPDATE users SET password_hash = $2, password_changed_at = $3,
+                email_verified_at = COALESCE(email_verified_at, $3)
            FROM claimed WHERE users.user_id = claimed.user_id
          RETURNING users.user_id
+       ),
+       cancelled AS (
+         UPDATE email_verifications SET expires_at = NOW()
+           FROM claimed
+          WHERE email_verifications.user_id = claimed.user_id
+            AND used_at IS NULL AND expires_at > NOW()
        )
        SELECT user_id FROM updated`,
       [tokenHash, passwordHash, changedAt]

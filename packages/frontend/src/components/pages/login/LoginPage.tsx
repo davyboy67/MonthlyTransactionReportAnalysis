@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiClient, formatLongDate, toApiError } from '@transaction-report/shared';
+import type { UserProfile } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
 import './LoginPage.css';
 
 interface LoginPageProps {
-  onLoggedIn: () => void;
+  onLoggedIn: (user: UserProfile) => void;
   onRegister: () => void;
   onForgotPassword: () => void;
   notice?: string;
@@ -24,8 +25,8 @@ export function LoginPage({ onLoggedIn, onRegister, onForgotPassword, notice }: 
     setSubmitting(true);
     setError(null);
     try {
-      await apiClient.login(email, password);
-      onLoggedIn();
+      const { user } = await apiClient.login(email, password);
+      onLoggedIn(user);
     } catch (err) {
       const apiError = toApiError(err);
       if (apiError.code === 'ACCOUNT_DEACTIVATED' && apiError.retentionEndsAt) {
@@ -42,8 +43,8 @@ export function LoginPage({ onLoggedIn, onRegister, onForgotPassword, notice }: 
     setSubmitting(true);
     setError(null);
     try {
-      await apiClient.reactivateAccount(email, password);
-      onLoggedIn();
+      const { user } = await apiClient.reactivateAccount(email, password);
+      onLoggedIn(user);
     } catch (err) {
       const apiError = toApiError(err);
       setError(

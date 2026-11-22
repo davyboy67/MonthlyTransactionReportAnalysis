@@ -1,4 +1,3 @@
-import { randomBytes, createHash } from 'node:crypto';
 import type {
   IPasswordResetRepository,
   PasswordResetRecord,
@@ -7,6 +6,7 @@ import { canUseEmail, hashPassword, normaliseEmail } from './AuthService';
 import { describeError } from './describeError';
 import { sendPasswordResetEmail } from './EmailService';
 import { describeSendError } from './sendError';
+import { appUrl, hashToken, newLinkToken } from './singleUseLink';
 
 export const RESET_TTL_MINUTES = 60;
 export const RESET_COOLDOWN_MINUTES = 5;
@@ -28,10 +28,6 @@ export class ResetLinkUnusableError extends Error {
   }
 }
 
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
-
 function assertUsable(reset: PasswordResetRecord | null): asserts reset is PasswordResetRecord {
   if (!reset) {
     throw new ResetLinkNotFoundError();
@@ -48,12 +44,7 @@ export class PasswordResetService {
   constructor(private resetRepository: IPasswordResetRepository) {}
 
   async requestReset(email: string): Promise<void> {
-    // Never taken from the request: a forged Origin would have the victim's token mailed to the
-    // attacker's site.
-    if (!process.env.APP_URL) {
-      throw new Error('APP_URL is not configured');
-    }
-    const link = new URL(process.env.APP_URL);
+    const link = appUrl();
 
     const normalisedEmail = normaliseEmail(email);
     const user = await this.resetRepository.findUserForReset(normalisedEmail);
@@ -61,8 +52,7 @@ export class PasswordResetService {
       return;
     }
 
-    // 32 random bytes cannot be guessed, so an unsalted SHA-256 is enough to store.
-    const token = randomBytes(32).toString('base64url');
+    const token = newLinkToken();
     const resetId = await this.resetRepository.claimLink(
       {
         userId: user.userId,

@@ -138,8 +138,12 @@ Currency context is ZAR. Now multi-user via login.
 - Login → token `{ userId }` (7d) → stored in localStorage + memory → axios interceptor attaches
   `Authorization: Bearer` → `authenticate` middleware verifies and sets `req.userId` → queries scoped per user.
 - Fixed users: `user_id=1` = owner (real data); `user_id=2` = demo, login **`admin`/`admin`**, SQL-seeded fake data.
-- Anyone else self-registers (no invites, no email verification): `/CheckEmail` then `/Register`, both public
+- Anyone else self-registers (no invites): `/CheckEmail` then `/Register`, both public
   and never 401. Password rule is `passwordProblems` in `shared`; emails go through `normaliseEmail`.
+- Email is verified at signup and on every change (`${APP_URL}?verify=<token>`, confirmed by a button
+  click). Unconfirmed accounts get `403 EMAIL_NOT_VERIFIED` (never 401) from `requireVerifiedEmail`
+  on data routes and are purged after 7 days. Changing email needs the current password; the old
+  address stays until the new one is confirmed.
 - Forgot password: `/ForgotPassword` (always the same reply) emails `${APP_URL}?reset=<token>` (1 h,
   single-use, 5-min cooldown, not for the demo). `/ResetPassword` sets `users.password_changed_at`;
   `authenticate` rejects tokens with an older `iat`, which signs out every other session.

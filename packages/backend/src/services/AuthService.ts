@@ -4,6 +4,13 @@ import jwt from 'jsonwebtoken';
 import { Users } from '../entities/Users';
 import { DELETION_RETENTION_DAYS, EMAIL_TAKEN_MESSAGE } from '@transaction-report/shared';
 import { IRateLimitService, RateLimitStatus } from './RateLimitService';
+import { describeError } from './describeError';
+import type { EmailVerificationService } from './EmailVerificationService';
+
+type EmailLinks = Pick<
+  EmailVerificationService,
+  'sendLink' | 'sendEmailChangeLink' | 'findPendingEmail'
+>;
 
 // password hash generation
 // node -e "console.log(require('bcryptjs').hashSync('admin', 10))"
@@ -26,6 +33,9 @@ export interface UserProfile {
   userId: number;
   firstName: string;
   lastName: string;
+  email: string;
+  emailVerified: boolean;
+  pendingEmail: string | null;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
   canSendFeedback: boolean;
@@ -69,6 +79,20 @@ export class TooManyAttemptsError extends Error {
   }
 }
 
+export class SameEmailError extends Error {
+  constructor() {
+    super('This is already your email address');
+    this.name = 'SameEmailError';
+  }
+}
+
+export class EmailChangeNotAllowedError extends Error {
+  constructor() {
+    super('This account cannot change its email');
+    this.name = 'EmailChangeNotAllowedError';
+  }
+}
+
 export class AccountNotDeletableError extends Error {
   constructor() {
     super('This account cannot be deleted');
@@ -103,11 +127,14 @@ function retentionEndFor(requestedAt: Date | null): Date | null {
   return end;
 }
 
-function toProfile(user: Users): UserProfile {
+function toProfile(user: Users, pendingEmail: string | null): UserProfile {
   return {
     userId: user.user_id,
     firstName: user.first_name.trim(),
     lastName: user.last_name.trim(),
+    email: user.email,
+    emailVerified: Boolean(user.email_verified_at),
+    pendingEmail,
     canDeleteAccount: !UNDELETABLE_USER_IDS.includes(user.user_id),
     canEmailReports: canEmailReports(user.user_id),
     canSendFeedback: canSendFeedback(user.user_id),
@@ -118,7 +145,7 @@ export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   const code = (error as { code?: string })?.code;
   const driverCode = (error as { driverError?: { code?: string } })?.driverError?.code;
   return code === '23505' || driverCode === '23505';
@@ -139,10 +166,16 @@ export function signToken(userId: number): string {
 export class AuthService {
   private usersRepository: Repository<Users>;
   private rateLimitService: IRateLimitService;
+  private emailVerification: EmailLinks;
 
-  constructor(dataSource: DataSource, rateLimitService: IRateLimitService) {
+  constructor(dataSource: DataSource, rateLimitService: IRateLimitService, emailVerification: EmailLinks) {
     this.usersRepository = dataSource.getRepository(Users);
     this.rateLimitService = rateLimitService;
+    this.emailVerification = emailVerification;
+  }
+
+  private async toProfile(user: Users): Promise<UserProfile> {
+    return toProfile(user, await this.emailVerification.findPendingEmail(user.user_id, user.email));
   }
 
   private async assertNotRateLimited(ipAddress: string): Promise<void> {
@@ -183,7 +216,7 @@ export class AuthService {
 
     return {
       token,
-      user: toProfile(user),
+      user: await this.toProfile(user),
     };
   }
 
@@ -222,10 +255,62 @@ export class AuthService {
       throw error;
     }
 
+    // The account exists either way; the confirm-your-email screen can send another link.
+    try {
+      await this.emailVerification.sendLink(
+        { userId: user.user_id, firstName: user.first_name },
+        user.email,
+      );
+    } catch (error) {
+      console.error(
+        `[AuthService] Verification link for new user ${user.user_id} failed:`,
+        describeError(error),
+      );
+    }
+
     return {
       token: signToken(user.user_id),
-      user: toProfile(user),
+      user: toProfile(user, null),
     };
+  }
+
+  async requestEmailChange(
+    userId: number,
+    newEmail: string,
+    password: string,
+    ipAddress: string,
+  ): Promise<{ sentTo: string }> {
+    if (!canUseEmail(userId)) {
+      throw new EmailChangeNotAllowedError();
+    }
+    await this.assertNotRateLimited(ipAddress);
+
+    const user = await this.usersRepository.findOne({ where: { user_id: userId } });
+    if (!user) {
+      throw new UserNotFoundError();
+    }
+    if (!user.password_hash || !(await bcrypt.compare(password, user.password_hash))) {
+      return this.rejectCredentials(ipAddress);
+    }
+
+    const sentTo = normaliseEmail(newEmail);
+    if (sentTo === user.email) {
+      throw new SameEmailError();
+    }
+    if (!(await this.isEmailAvailable(sentTo, ipAddress))) {
+      throw new EmailAlreadyRegisteredError();
+    }
+
+    await this.emailVerification.sendEmailChangeLink(
+      {
+        userId,
+        firstName: user.first_name.trim(),
+        email: user.email,
+        emailVerified: Boolean(user.email_verified_at),
+      },
+      sentTo,
+    );
+    return { sentTo };
   }
 
   async getProfile(userId: number): Promise<UserProfile> {
@@ -237,7 +322,7 @@ export class AuthService {
       throw new UserNotFoundError();
     }
 
-    return toProfile(user);
+    return this.toProfile(user);
   }
 
   async requestDeletion(userId: number): Promise<void> {
@@ -284,7 +369,7 @@ export class AuthService {
 
     return {
       token: signToken(user.user_id),
-      user: toProfile(user),
+      user: await this.toProfile(user),
     };
   }
 }

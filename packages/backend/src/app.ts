@@ -23,7 +23,10 @@ import { describeError } from './services/describeError';
 import { FeedbackRepository } from './repositories/feedbackRepository';
 import { FeedbackService } from './services/FeedbackService';
 import { createFeedbackRouter } from './routes/feedbackRoutes';
-import { authenticate } from './middleware/authenticate';
+import { mountApi } from './routes/mountApi';
+import { EmailVerificationRepository } from './repositories/emailVerificationRepository';
+import { EmailVerificationService } from './services/EmailVerificationService';
+import { createEmailVerificationRouter } from './routes/emailVerificationRoutes';
 import {
   StatementExtractionService,
   TransactionInfoHandler,
@@ -88,8 +91,15 @@ export async function createApp(): Promise<Application> {
   const rateLimitRepository = new RateLimitRepository(AppDataSource);
   const rateLimitService = new RateLimitService(rateLimitRepository);
 
-  const authService = new AuthService(AppDataSource, rateLimitService);
+  const emailVerificationService = new EmailVerificationService(
+    new EmailVerificationRepository(AppDataSource)
+  );
+  const authService = new AuthService(AppDataSource, rateLimitService, emailVerificationService);
   const authRouter = createAuthRouter(authService);
+  const emailVerificationRouter = createEmailVerificationRouter(
+    emailVerificationService,
+    authService
+  );
 
   const passwordResetService = new PasswordResetService(new PasswordResetRepository(AppDataSource));
   const passwordResetRouter = createPasswordResetRouter(passwordResetService);
@@ -98,18 +108,10 @@ export async function createApp(): Promise<Application> {
   const feedbackService = new FeedbackService(feedbackRepository);
   const feedbackRouter = createFeedbackRouter(feedbackService);
 
-  app.use('/api/v1', authRouter, passwordResetRouter);
-  app.use('/:stage/api/v1', authRouter, passwordResetRouter);
-
-  // One chain per prefix, so authenticate's account lookup runs once per request.
-  app.use('/api/v1', authenticate, dashboardRouter, budgetRouter, reportRouter, feedbackRouter);
-  app.use(
-    '/:stage/api/v1',
-    authenticate,
-    dashboardRouter,
-    budgetRouter,
-    reportRouter,
-    feedbackRouter
+  mountApi(
+    app,
+    [authRouter, passwordResetRouter, emailVerificationRouter],
+    [dashboardRouter, budgetRouter, reportRouter, feedbackRouter]
   );
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

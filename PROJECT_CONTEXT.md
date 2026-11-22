@@ -138,7 +138,8 @@ packages/shared/src/
 
 | Table              | Key columns                                                                                                                                   | Notes                                                                                          |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `users`            | `user_id` (PK, IDENTITY), `first_name`, `last_name`, `email`, `password_hash`, `is_active`, `deletion_requested_at`                           | `password_hash` nullable (added in migration 002); `user_id` is `GENERATED ALWAYS AS IDENTITY`; deletion columns added in migration 006 |
+| `users`            | `user_id` (PK, IDENTITY), `first_name`, `last_name`, `email`, `password_hash`, `is_active`, `deletion_requested_at`, `email_verified_at`, `created_at` | `password_hash` nullable (added in migration 002); `user_id` is `GENERATED ALWAYS AS IDENTITY`; deletion columns added in migration 006; `email_verified_at` (null = unconfirmed) and `created_at` added in migration 018 |
+| `email_verifications` | `id` (PK), `user_id` (FK, cascade), `token_hash`, `email`, `created_at`, `expires_at`, `used_at`                                          | one row per confirmation link; `email` is the address being confirmed (the account's own, or a requested new one). Only the SHA-256 of the token is stored |
 | `reportanalysis`   | `id` (PK), `user_id` (FK), `report_date`, `total_income`, `total_expenses`, `total_savings`, `budget_id` (FK, nullable)                       | one report per user per month                                                                  |
 | `transaction`      | `id` (PK), `report_analysis_id` (FK), `user_id` (FK), `date`, `description`, `amount`, `category`, `merchant`, `type`                         | `type` ∈ Income/Expense/Savings                                                                |
 | `budget`           | `budget_id` (PK), `user_id` (FK), `budget_month`, `notes`, `created_at`, `updated_at`                                                         | `budget_month` = first of month                                                                |
@@ -162,7 +163,8 @@ and optionally one budget; a budget has many budget_categories.
 - **Storage (frontend):** token kept in memory **and** `localStorage` (survives reload). An axios
   **request interceptor** attaches `Authorization: Bearer <token>` to every call.
 - **Verification (backend):** `authenticate` middleware runs `jwt.verify`, then reads the user's
-  `is_active` and `password_changed_at`, and sets `req.userId`, else `401`. A token whose `iat` is
+  `is_active`, `password_changed_at` and `email_verified_at`, and sets `req.userId` (and
+  `req.emailVerified`), else `401`. A token whose `iat` is
   earlier than `password_changed_at` (in whole seconds) is rejected, which is how a password reset
   signs out every other session.
 - **Scoping:** `req.userId` is threaded route → service → repository; every query is scoped to it.
@@ -183,7 +185,8 @@ and optionally one budget; a budget has many budget_categories.
 
 ### Registration
 
-Open, two-step, with no email verification. "Create an account" on the login screen opens
+Open and two-step; the address is confirmed afterwards (Email verification below). "Create an
+account" on the login screen opens
 `RegisterPage`:
 
 1. **Details**: first name, surname, email. **Next** validates the email against `EMAIL_PATTERN`
@@ -191,8 +194,8 @@ Open, two-step, with no email verification. "Create an account" on the login scr
    stays on the step.
 2. **Password**: password + confirm with a live checklist from `passwordProblems` (8+ characters,
    a lowercase letter, an uppercase letter, a number). The 72-byte cap (bcrypt ignores the rest)
-   is still enforced but only appears, as "A shorter password", once broken. **Create account** calls `POST /Register`, which returns a token, so the user lands
-   straight on their (empty) dashboard.
+   is still enforced but only appears, as "A shorter password", once broken. **Create account** calls `POST /Register`, which returns a token and emails a
+   confirmation link, so the user lands signed in on the "Confirm your email" screen.
 
 Emails are normalised (trim + lowercase, `normaliseEmail`) on register, login and reactivation.
 `idx_users_email` is the real uniqueness guard: a racing duplicate insert fails with `23505`,
@@ -221,7 +224,51 @@ hash and `users.password_changed_at` in one statement. The link is checked befor
 hashed, and `password_changed_at` is stamped with the server's clock, the same one that sets `iat`. The page clears the local token and returns
 to `LoginPage` with a "Password updated" notice. Every other session fails its next request in
 `authenticate`. Migration 017 adds the table and the column; `password_resets` is `ON DELETE
-CASCADE`, so the account purge needs no extra step.
+CASCADE`, so the account purge needs no extra step. The same statement also stamps
+`email_verified_at` (the link reached the account's address) and expires the user's outstanding
+email confirmation links, so the real owner of a squatted address can reclaim the account and
+whoever held it cannot then move it to an address of theirs.
+
+### Email verification
+
+Every account confirms its address, once at signup and again on every change. `users.email_verified_at`
+is null until then. Migration 018 stamped every account that existed when it ran, so only new
+signups start unconfirmed.
+
+- **Links** copy the password-reset flow: `EmailVerificationService` stores the SHA-256 of a 32-byte
+  token in `email_verifications` with the address being confirmed and a 24-hour expiry, and emails
+  `${APP_URL}?verify=<token>`. One link per user per minute (the claim locks the user's row),
+  counted separately for the account's own address and for a new one, so the signup link doesn't
+  block fixing a typo straight away. A failed send releases the claim, and older links expire only
+  once the email has gone. Not for the demo account. Token generation, hashing and `APP_URL` come
+  from `singleUseLink.ts`, shared with password reset.
+- **Confirming:** `App.tsx` reads `?verify=` like `?reset=` and shows `ConfirmEmailPage`, which calls
+  `/ValidateEmailVerification` (a pure read) and confirms only on the button click, so mail scanners
+  and link previews cannot use the link up. `/ConfirmEmail` claims the link, writes its address into
+  `users.email`, stamps `email_verified_at` and expires the user's other links, in one statement
+  ending in a `SELECT` (TypeORM returns `[rows, rowCount]`, not the rows, for a top-level
+  `UPDATE … RETURNING`).
+  If another account took the address meanwhile, `idx_users_email` fails the update, the claim rolls
+  back, and the route answers `409` with a clear message.
+- **The gate:** `authenticate` reads `email_verified_at` in the row it already fetches and sets
+  `req.emailVerified`; `requireVerifiedEmail`, chained after it on the data routers, answers `403`
+  `code: EMAIL_NOT_VERIFIED`, never `401` (which signs the client out). `/Me`, `DELETE /Account`,
+  `/ResendVerification` and `/ChangeEmail` sit outside it. The profile carries `email`,
+  `emailVerified` and `pendingEmail`, and `App.tsx` shows `EmailNotVerifiedPage` (check again,
+  resend, "Wrong address? Change it", sign out) instead of the dashboard. If `/Me` fails, the
+  dashboard renders without the account menu rather than blocking a verified user. `mountApi`
+  mounts the public routers ahead of `authenticate` + `requireVerifiedEmail` on both prefixes.
+- **Unconfirmed accounts** are deleted by the nightly purge 7 days after `created_at`
+  (`UNVERIFIED_ACCOUNT_DAYS`), never the owner or demo. Until then the address counts as taken at
+  `/CheckEmail` and `/Register`, because it is in `users.email`.
+- **Changing email** (Settings, and the gate's "change it", both through `ChangeEmailForm`):
+  `AuthService.requestEmailChange` checks the current password like `/Login`, with failures and
+  taken addresses counted in the per-IP `rate_limit` (a wrong password is `403`, not `401`), then
+  hands the link to `EmailVerificationService`. The new address is normalised, must not be in `users`, and lives only in
+  `email_verifications` until confirmed, so it reserves nothing and `/CheckEmail` ignores it. The
+  link goes to the new address; the old address keeps working until it is clicked, and gets a notice
+  that a change was requested, except while the account is still unconfirmed (the old address may
+  be a typo belonging to someone else).
 
 ### Two distinct "gates" (don't conflate)
 
@@ -285,7 +332,9 @@ Requires **Node 20.19+** (Vite 7). Tests: `npm test`. Lint: `npm run lint`.
 
 ### Scheduled account purge (EventBridge)
 
-`AccountPurgeService` erases accounts whose deletion window (`DELETION_RETENTION_DAYS`) has lapsed.
+`AccountPurgeService` erases accounts whose deletion window (`DELETION_RETENTION_DAYS`) has lapsed,
+and accounts whose email is still unconfirmed `UNVERIFIED_ACCOUNT_DAYS` (7) after `created_at`. It
+never touches the owner or demo account.
 EventBridge invokes the existing Lambda directly with a constant input, so the purge has no HTTP
 route. `lambda.ts` branches on `event.task` before handing anything to Express.
 
@@ -383,7 +432,7 @@ runs the same delete locally against `DATABASE_URL`.
   from through SES. The Lambda role's IAM condition names the same address, so change both
   together. A send without it fails and is logged as `SENDER_ADDRESS is not configured`.
 - **`APP_URL`** (root `.env` locally, e.g. `http://localhost:5173/`; the Cloudflare Pages URL on the
-  Lambda) is the base of password-reset links. It is read only on the server, never from the
+  Lambda) is the base of password-reset and email confirmation links. It is read only on the server, never from the
   request, so a forged `Origin` cannot have a victim's token mailed as a link to another site.
   `/ForgotPassword` answers `500` while it is unset.
 
@@ -395,7 +444,7 @@ Mounted under `/api/v1` and `/:stage/api/v1`.
 
 **Public:** `GET /health` · `POST /Login` · `POST /CheckEmail` · `POST /Register` ·
 `POST /ReactivateAccount` · `POST /ForgotPassword` · `POST /ValidatePasswordReset` ·
-`POST /ResetPassword`
+`POST /ResetPassword` · `POST /ValidateEmailVerification` · `POST /ConfirmEmail`
 
 `CheckEmail` takes `{ email }` and answers `{ available }`. `Register` takes
 `{ firstName, lastName, email, password }` and answers like `/Login`; `400` for a missing or
@@ -418,6 +467,18 @@ and `retentionEndsAt` — not `401`, which `apiClient` turns into a forced logou
 and must be a `Bank` member) ·
 `PUT /UpdateTransactionCategories` · `GET /GetCategories` · `GET /GetBudgetForMonth` ·
 `POST /SaveBudget` · `GET /GetLatestBudget`
+
+`ValidateEmailVerification` takes `{ token }` and answers `{ firstName, email }`; `ConfirmEmail`
+takes `{ token }` and answers `204`, or `409` when another account took the address meanwhile.
+Both answer `404` for an unknown link and `410` for a used or expired one.
+
+Every protected route except `/Me`, `DELETE /Account`, `/ResendVerification` and `/ChangeEmail`
+answers `403` with `code: EMAIL_NOT_VERIFIED` for an account whose email is unconfirmed.
+`POST /ResendVerification` answers `{ sentTo }` (the pending address if there is one), `400` when
+nothing needs confirming. `POST /ChangeEmail` takes `{ email, password }` and answers `{ sentTo }`;
+`403` for a wrong password, `409` for a taken address, `400` for the current one. Both answer `403`
+for the demo account, `429` during the one-minute cooldown or once the IP is rate-limited, and `502`
+when the email could not be sent.
 
 `DELETE /Account` (protected) requests deletion of the caller's own account — the id comes from
 the token, never the body.
@@ -491,6 +552,7 @@ clears the session on any 401.
 - **A recurring payment is a payee charged exactly once a month** — "seen in 3 months running" listed grocery shops as subscriptions. The report flags Steady / AmountChanged (≥ 5%) / New / Stopped, sorted so the 12-row cap never drops a flagged one, and the Trends tab's recurring chart uses the same once-a-month rule through the shared `chargesByPayee`.
 - **Payees are matched on a cleaned key, not the raw description** — `payeeKey` uses the merchant when there is one, and otherwise the description with masked card numbers, dates and numbers of 4+ digits removed, lowercased. Without it, a debit order whose reference changes every month never looked recurring and was always a "New payee". Two payees whose descriptions differ only by a long number now merge, which is rarer and less misleading. Not validated against real statements yet (§12).
 - **Savings is not a spending category anywhere** — `isSpendingCategory` / `isIncomeCategory` in `shared` replace four slightly different checks. The dashboard's Top Spending Categories previously included Savings, so its "% of spending" now divides by expenses only.
+- **Email addresses are verified at signup, and again on every change** (decided 2026-11-22) — without verification, a user who mistypes their address sends their own monthly reports (bank data) to a stranger, and the real owner of that inbox can use "Forgot password" to take the account over. Verifying only before the first report email was considered: about half the work and no signup friction, but it leaves the takeover path open and still lets junk signups through. Verifying at signup closes both, at the cost of every new user leaving the app once to confirm. Users can also change their email in Settings, and a new address needs the same confirmation before it takes effect. How it works is in §6 Email verification.
 - **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
 
 ---
@@ -515,11 +577,22 @@ clears the session on any 401.
       flooding but not one IP probing many addresses.
 - [ ] **No "your password was changed" email.** Sending one after each reset would tell the real
       owner if someone else reset their password.
+- [x] **Email verification at signup, plus changing email in Settings** (decision in §11;
+      built as described in §6 Email verification). Before it goes live:
+      - [ ] **Check `\d users` on Neon, then apply `018_email_verification.sql`.** It adds
+        `email_verified_at` and stamps every existing account verified in the same step, adds
+        `users.created_at` (the purge's 7-day clock), and creates `email_verifications`. Additive,
+        so apply it before deploying: the new `authenticate` and `/ResetPassword` fail without it.
+      - [ ] **Deploy the backend** (`APP_URL` must be set on the Lambda; it is the base of the
+        verification links too) and push the frontend.
+      - [ ] **Try it end to end once deployed:** register with a real inbox, confirm from the email,
+        change email in Settings, and check the old address gets the notice. Not exercised against
+        a database or SES yet; only the unit tests have run.
 - [ ] **`/ForgotPassword` timing reveals whether an account exists** — a real account waits on
       the send, an unknown email answers at once. Accepted: `/CheckEmail` already reveals this.
 - [x] **Reset emails come from personal Gmail SMTP** — now sent through SES (§8 Email).
-- [ ] **No email verification** — anyone can register with an address they do not own. The real
-      owner of that address then cannot register with it. Revisit with SES.
+- [x] **No email verification** — now verified at signup and on every change (§6). An unconfirmed
+      address stays taken for up to 7 days, or until its real owner resets the password.
 - [ ] **Account enumeration via `/CheckEmail`** — accepted by design (§11), throttled only by the
       shared per-IP rate limit.
 - [x] **`/TriggerMonthlyReport` removed.** Replaced by the protected `/EmailReport` and the two

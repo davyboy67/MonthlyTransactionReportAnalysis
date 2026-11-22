@@ -5,7 +5,9 @@ import {
   AccountNotDeletableError,
   AuthService,
   EmailAlreadyRegisteredError,
+  EmailChangeNotAllowedError,
   InvalidCredentialsError,
+  SameEmailError,
   TooManyAttemptsError,
   UserNotFoundError,
 } from '../src/services/AuthService';
@@ -31,6 +33,11 @@ describe('AuthService', () => {
     save: jest.Mock;
   };
   let mockRateLimitService: { checkRateLimit: jest.Mock; recordFailedAttempt: jest.Mock };
+  let mockEmailVerification: {
+    sendLink: jest.Mock;
+    sendEmailChangeLink: jest.Mock;
+    findPendingEmail: jest.Mock;
+  };
   const ORIGINAL_SECRET = process.env.JWT_SECRET;
 
   const sampleUser: Partial<Users> = {
@@ -41,6 +48,7 @@ describe('AuthService', () => {
     password_hash: 'hashed-admin',
     is_active: true,
     deletion_requested_at: null,
+    email_verified_at: new Date('2026-11-22T00:00:00Z'),
   };
 
   beforeEach(() => {
@@ -54,7 +62,12 @@ describe('AuthService', () => {
     };
     const mockDataSource = { getRepository: jest.fn(() => mockUsersRepo) } as any;
     mockRateLimitService = { checkRateLimit: jest.fn(), recordFailedAttempt: jest.fn() };
-    service = new AuthService(mockDataSource, mockRateLimitService);
+    mockEmailVerification = {
+      sendLink: jest.fn().mockResolvedValue(undefined),
+      sendEmailChangeLink: jest.fn().mockResolvedValue(undefined),
+      findPendingEmail: jest.fn().mockResolvedValue(null),
+    };
+    service = new AuthService(mockDataSource, mockRateLimitService, mockEmailVerification);
     jest.clearAllMocks();
     mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.UnderMaxAttempts);
     mockRateLimitService.recordFailedAttempt.mockResolvedValue(RateLimitStatus.UnderMaxAttempts);
@@ -77,6 +90,9 @@ describe('AuthService', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
+        email: 'admin',
+        emailVerified: true,
+        pendingEmail: null,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
@@ -187,11 +203,25 @@ describe('AuthService', () => {
         userId: 2,
         firstName: 'Demo',
         lastName: 'User',
+        email: 'admin',
+        emailVerified: true,
+        pendingEmail: null,
         canDeleteAccount: false,
         canEmailReports: false,
         canSendFeedback: false,
       });
       expect(mockUsersRepo.findOne).toHaveBeenCalledWith({ where: { user_id: 2 } });
+    });
+
+    it('should report an unverified email and the address waiting to be confirmed', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ ...sampleUser, email_verified_at: null });
+      mockEmailVerification.findPendingEmail.mockResolvedValue('fixed@example.com');
+
+      const profile = await service.getProfile(2);
+
+      expect(profile.emailVerified).toBe(false);
+      expect(profile.pendingEmail).toBe('fixed@example.com');
+      expect(mockEmailVerification.findPendingEmail).toHaveBeenCalledWith(2, 'admin');
     });
 
     it('should trim surrounding whitespace from the names', async () => {
@@ -458,6 +488,87 @@ describe('AuthService', () => {
     });
   });
 
+  describe('requestEmailChange', () => {
+    const owner = {
+      ...sampleUser,
+      user_id: 7,
+      first_name: ' Sam ',
+      email: 'sam@example.com',
+    };
+
+    beforeEach(() => {
+      mockUsersRepo.findOne.mockResolvedValue(owner);
+      mockUsersRepo.count.mockResolvedValue(0);
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(true);
+    });
+
+    it('should send a link to the normalised new address', async () => {
+      await expect(
+        service.requestEmailChange(7, '  New@Example.COM ', 'Passw0rd!', IP),
+      ).resolves.toEqual({ sentTo: 'new@example.com' });
+
+      expect(mockUsersRepo.count).toHaveBeenCalledWith({ where: { email: 'new@example.com' } });
+      expect(mockEmailVerification.sendEmailChangeLink).toHaveBeenCalledWith(
+        { userId: 7, firstName: 'Sam', email: 'sam@example.com', emailVerified: true },
+        'new@example.com',
+      );
+    });
+
+    it('should pass on that the account is still unverified', async () => {
+      mockUsersRepo.findOne.mockResolvedValue({ ...owner, email_verified_at: null });
+
+      await service.requestEmailChange(7, 'new@example.com', 'Passw0rd!', IP);
+
+      expect(mockEmailVerification.sendEmailChangeLink.mock.calls[0][0].emailVerified).toBe(false);
+    });
+
+    it('should reject a wrong password as a failed attempt, before sending anything', async () => {
+      (mockedBcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(
+        service.requestEmailChange(7, 'new@example.com', 'wrong', IP),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+      expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+      expect(mockEmailVerification.sendEmailChangeLink).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a rate-limited IP without checking the password', async () => {
+      mockRateLimitService.checkRateLimit.mockResolvedValue(RateLimitStatus.MaxAttemptsReached);
+
+      await expect(
+        service.requestEmailChange(7, 'new@example.com', 'Passw0rd!', IP),
+      ).rejects.toBeInstanceOf(TooManyAttemptsError);
+
+      expect(mockedBcrypt.compare).not.toHaveBeenCalled();
+    });
+
+    it('should reject an address another account has, as a failed attempt', async () => {
+      mockUsersRepo.count.mockResolvedValue(1);
+
+      await expect(
+        service.requestEmailChange(7, 'taken@example.com', 'Passw0rd!', IP),
+      ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
+
+      expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+      expect(mockEmailVerification.sendEmailChangeLink).not.toHaveBeenCalled();
+    });
+
+    it('should reject the address the account already has', async () => {
+      await expect(
+        service.requestEmailChange(7, 'SAM@example.com', 'Passw0rd!', IP),
+      ).rejects.toBeInstanceOf(SameEmailError);
+    });
+
+    it('should refuse the demo account', async () => {
+      await expect(
+        service.requestEmailChange(2, 'new@example.com', 'admin', IP),
+      ).rejects.toBeInstanceOf(EmailChangeNotAllowedError);
+
+      expect(mockUsersRepo.findOne).not.toHaveBeenCalled();
+    });
+  });
+
   describe('register', () => {
     const input = {
       firstName: ' New ',
@@ -495,11 +606,34 @@ describe('AuthService', () => {
           userId: 42,
           firstName: 'New',
           lastName: 'Person',
+          email: 'new.person@example.com',
+          emailVerified: false,
+          pendingEmail: null,
           canDeleteAccount: true,
           canEmailReports: true,
           canSendFeedback: true,
         },
       });
+    });
+
+    it('should send the new user a link to confirm their email', async () => {
+      await service.register(input, IP);
+
+      expect(mockEmailVerification.sendLink).toHaveBeenCalledWith(
+        { userId: 42, firstName: 'New' },
+        'new.person@example.com',
+      );
+    });
+
+    it('should still create the account when the confirmation link cannot be sent', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockEmailVerification.sendLink.mockRejectedValue(new Error('SES down'));
+
+      const result = await service.register(input, IP);
+
+      errorSpy.mockRestore();
+      expect(result.token).toBe('signed.jwt.token');
+      expect(result.user.emailVerified).toBe(false);
     });
 
     it.each([
@@ -510,6 +644,7 @@ describe('AuthService', () => {
 
       await expect(service.register(input, IP)).rejects.toThrow(EmailAlreadyRegisteredError);
       expect(mockRateLimitService.recordFailedAttempt).toHaveBeenCalledWith(IP);
+      expect(mockEmailVerification.sendLink).not.toHaveBeenCalled();
     });
 
     it('should rethrow any other database error', async () => {

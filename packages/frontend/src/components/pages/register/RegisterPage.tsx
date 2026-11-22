@@ -9,11 +9,12 @@ import {
   isValidEmail,
   toApiError,
 } from '@transaction-report/shared';
+import type { UserProfile } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
 import { PasswordFields } from '../../molecules/passwordFields/PasswordFields';
 
 interface RegisterPageProps {
-  onRegistered: () => void;
+  onRegistered: (user: UserProfile) => void;
   onCancel: () => void;
 }
 
@@ -72,8 +73,8 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
     setSubmitting(true);
     setError(null);
     try {
-      await apiClient.register({ firstName, lastName, email, password });
-      onRegistered();
+      const { user } = await apiClient.register({ firstName, lastName, email, password });
+      onRegistered(user);
     } catch (err) {
       const apiError = toApiError(err);
       if (apiError.status === 409) {

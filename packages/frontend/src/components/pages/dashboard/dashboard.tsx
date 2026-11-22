@@ -50,7 +50,12 @@ const DASHBOARD_TABS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'transactions', label: 'Transactions' },
 ];
 
-export function Dashboard() {
+interface DashboardProps {
+  profile: UserProfile | null;
+  onProfileChanged: () => void;
+}
+
+export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   const selection = useMonthSelection();
   const { month: selectedMonth, year: selectedYear, isCurrentMonth: isOnCurrentMonth } = selection;
 
@@ -58,7 +63,6 @@ export function Dashboard() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
-  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
@@ -95,20 +99,6 @@ export function Dashboard() {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [menuOpen]);
-
-  // Load the current user's profile once so we can show who is logged in.
-  useEffect(() => {
-    let cancelled = false;
-    apiClient
-      .getProfile()
-      .then(user => {
-        if (!cancelled) setProfile(user);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -498,6 +488,9 @@ export function Dashboard() {
         {showSettings && profile && (
           <SettingsDialog
             canEmailReports={profile.canEmailReports}
+            email={profile.email}
+            pendingEmail={profile.pendingEmail}
+            onEmailChangeRequested={onProfileChanged}
             returnFocusTo={accountButtonRef}
             onClose={() => setShowSettings(false)}
           />

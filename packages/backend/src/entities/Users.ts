@@ -32,6 +32,9 @@ export class Users {
   @Column({ type: "timestamptz", nullable: true })
   password_changed_at!: Date | null;
 
+  @Column({ type: "timestamptz", nullable: true })
+  email_verified_at!: Date | null;
+
   @OneToMany(() => ReportAnalysis, (reportAnalysis) => reportAnalysis.user)
   reportAnalyses!: ReportAnalysis[];
 

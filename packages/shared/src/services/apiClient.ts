@@ -69,6 +69,9 @@ export interface UserProfile {
   userId: number;
   firstName: string;
   lastName: string;
+  email: string;
+  emailVerified: boolean;
+  pendingEmail: string | null;
   canDeleteAccount: boolean;
   canEmailReports: boolean;
   canSendFeedback: boolean;
@@ -158,6 +161,23 @@ export const apiClient = {
   },
   resetPassword: async (token: string, password: string): Promise<void> => {
     await api.post('/ResetPassword', { token, password });
+  },
+  resendVerification: async (): Promise<{ sentTo: string }> => {
+    const response = await api.post('/ResendVerification');
+    return response.data;
+  },
+  changeEmail: async (email: string, password: string): Promise<{ sentTo: string }> => {
+    const response = await api.post('/ChangeEmail', { email, password });
+    return response.data;
+  },
+  validateEmailVerification: async (
+    token: string
+  ): Promise<{ firstName: string; email: string }> => {
+    const response = await api.post('/ValidateEmailVerification', { token });
+    return response.data;
+  },
+  confirmEmail: async (token: string): Promise<void> => {
+    await api.post('/ConfirmEmail', { token });
   },
   saveReportAnalysis: async (reportAnalysis: IReportAnalysis) => {
     try {

@@ -41,10 +41,14 @@ export async function authenticate(
 
   // A valid signature is not enough: tokens live 7 days and must stop working the moment the
   // account is deactivated or its password is reset.
-  let rows: Array<{ is_active: boolean; password_changed_at: Date | null }>;
+  let rows: Array<{
+    is_active: boolean;
+    password_changed_at: Date | null;
+    email_verified_at: Date | null;
+  }>;
   try {
     rows = await AppDataSource.query(
-      "SELECT is_active, password_changed_at FROM users WHERE user_id = $1",
+      "SELECT is_active, password_changed_at, email_verified_at FROM users WHERE user_id = $1",
       [payload.userId],
     );
   } catch (error) {
@@ -66,5 +70,6 @@ export async function authenticate(
   }
 
   req.userId = payload.userId;
+  req.emailVerified = Boolean(rows[0].email_verified_at);
   next();
 }
