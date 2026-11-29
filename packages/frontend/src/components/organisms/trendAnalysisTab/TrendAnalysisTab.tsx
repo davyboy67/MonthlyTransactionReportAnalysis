@@ -2,10 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
-  LineChart,
-  Line,
   BarChart,
   Bar,
+  Rectangle,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -18,8 +17,6 @@ import {
   formatMonthLabel,
   formatMonthName,
   formatMonthShort,
-  chargesByPayee,
-  isIncomeCategory,
   isSpendingCategory,
 } from '@transaction-report/shared';
 import type { IReportAnalysis } from '@transaction-report/shared';
@@ -51,9 +48,13 @@ const fmtPercent = (v: number) => formatPercent(v, 0);
 const shortMonth = (label: string) => label.slice(0, 3);
 
 const SAVINGS_TARGET = 20;
+const ALL_OF_INCOME = 100;
 
-const savingsRateConfig = {
-  rate: { label: 'Savings rate', color: 'var(--chart-1)' },
+const ratePercent = (part: number, income: number) => Math.round((part / income) * 100);
+
+const cashFlowConfig = {
+  surplus: { label: 'Surplus', color: 'var(--chart-1)' },
+  deficit: { label: 'Deficit', color: 'var(--chart-4)' },
 } satisfies ChartConfig;
 
 const netPositionConfig = {
@@ -62,7 +63,7 @@ const netPositionConfig = {
   savings: { label: 'Savings', color: 'var(--chart-savings)' },
 } satisfies ChartConfig;
 
-// Category and merchant names can hold spaces and "&", which are not valid in
+// Category names can hold spaces and "&", which are not valid in
 // the CSS variables ChartContainer generates, so series get positional keys.
 const seriesKey = (i: number) => `s${i}`;
 
@@ -73,18 +74,78 @@ function stackRadius(index: number, count: number): [number, number, number, num
   return [top, top, bottom, bottom];
 }
 
-function trendBetween(previous: number | undefined, latest: number): 'up' | 'down' | undefined {
-  if (previous === undefined || previous === latest) return undefined;
+function trendBetween(
+  previous: number | null | undefined,
+  latest: number | null
+): 'up' | 'down' | undefined {
+  if (previous == null || latest === null || previous === latest) return undefined;
   return latest > previous ? 'up' : 'down';
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+interface MonthTotals {
+  month: string;
+  income: number;
+  expenses: number;
+  savings: number;
+  net: number;
+  savingsRate: number | null;
+  expenseRate: number | null;
+}
+
+interface RateChartProps {
+  data: MonthTotals[];
+  dataKey: 'savingsRate' | 'expenseRate';
+  name: string;
+  color: string;
+  reference: { value: number; label: string };
+}
+
+function RateChart({ data, dataKey, name, color, reference }: RateChartProps) {
+  const fillId = useSvgId(`${dataKey}-fill`);
+  const seriesVar = `var(--color-${dataKey})`;
+  return (
+    <ChartFrame
+      height={240}
+      config={{ [dataKey]: { label: name, color } }}
+      label={`Area chart of monthly ${name.toLowerCase()}. ${data
+        .map(d => `${d.month} ${d[dataKey] === null ? 'no income' : `${d[dataKey]}%`}`)
+        .join(', ')}.`}
+    >
+      <AreaChart data={data} margin={CHART_MARGIN}>
+        <AreaGradient id={fillId} color={seriesVar} />
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
+        <YAxis hide domain={[0, 'auto']} />
+        <ChartTooltip
+          cursor={false}
+          content={<ChartTooltipContent indicator="line" valueFormatter={fmtPercent} />}
+        />
+        <ReferenceLine
+          y={reference.value}
+          ifOverflow="extendDomain"
+          {...REFERENCE_LINE_PROPS}
+          label={{ value: reference.label, position: 'insideTopRight', ...REFERENCE_LABEL_STYLE }}
+        />
+        <Area
+          type="monotone"
+          dataKey={dataKey}
+          stroke={seriesVar}
+          strokeWidth={2}
+          fill={`url(#${fillId})`}
+          activeDot={{ r: 4 }}
+          {...seriesAnimation()}
+        />
+      </AreaChart>
+    </ChartFrame>
+  );
+}
+
 export function TrendAnalysisTab() {
   const [reports, setReports] = useState<IReportAnalysis[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const rateFillId = useSvgId('rate-fill');
 
   useEffect(() => {
     setIsLoading(true);
@@ -103,24 +164,20 @@ export function TrendAnalysisTab() {
     [reports]
   );
 
-  const savingsRateData = useMemo(
+  const months = useMemo<MonthTotals[]>(
     () =>
-      reports.map((r, i) => ({
-        month: monthLabels[i],
-        rate: r.TotalIncome > 0 ? Math.round((r.TotalSavings / r.TotalIncome) * 100) : 0,
-      })),
-    [reports, monthLabels]
-  );
-
-  // Chart 2 — Net position grouped bar
-  const netPositionData = useMemo(
-    () =>
-      reports.map((r, i) => ({
-        month: monthLabels[i],
-        income: r.TotalIncome,
-        expenses: r.TotalExpenses,
-        savings: r.TotalSavings,
-      })),
+      reports.map((r, i) => {
+        const hasIncome = r.TotalIncome > 0;
+        return {
+          month: monthLabels[i],
+          income: r.TotalIncome,
+          expenses: r.TotalExpenses,
+          savings: r.TotalSavings,
+          net: r.TotalIncome - r.TotalExpenses,
+          savingsRate: hasIncome ? ratePercent(r.TotalSavings, r.TotalIncome) : null,
+          expenseRate: hasIncome ? ratePercent(r.TotalExpenses, r.TotalIncome) : null,
+        };
+      }),
     [reports, monthLabels]
   );
 
@@ -158,53 +215,6 @@ export function TrendAnalysisTab() {
     [top5Categories]
   );
 
-  // Chart 4 — Recurring transactions (charged once a month, in 2+ months)
-  const { recurringMerchants, recurringData } = useMemo(() => {
-    const months = reports.map(r =>
-      chargesByPayee(
-        r.CategorySummaries.filter(cs => !isIncomeCategory(cs.CategoryName)).flatMap(
-          cs => cs.Transactions
-        )
-      )
-    );
-    const keys = new Set(months.flatMap(m => [...m.keys()]));
-
-    const recurring = [...keys]
-      .map(key => months.map(m => m.get(key)))
-      .filter(charges => {
-        const charged = charges.filter(c => c !== undefined);
-        return charged.length >= 2 && charged.every(c => c.count === 1);
-      })
-      .map(charges => {
-        const amounts = charges.map(c => c?.amount ?? 0);
-        const latestName = charges.filter(c => c !== undefined).at(-1)!.name;
-        return [latestName, amounts] as const;
-      })
-      .sort((a, b) => b[1].reduce((s, v) => s + v, 0) - a[1].reduce((s, v) => s + v, 0))
-      .slice(0, 5);
-
-    const data = monthLabels.map((month, i) => {
-      const row: Record<string, number | string> = { month };
-      recurring.forEach(([, amounts], m) => {
-        row[seriesKey(m)] = amounts[i];
-      });
-      return row;
-    });
-
-    return { recurringMerchants: recurring, recurringData: data };
-  }, [reports, monthLabels]);
-
-  const recurringConfig = useMemo<ChartConfig>(
-    () =>
-      Object.fromEntries(
-        recurringMerchants.map(([merchant], i) => [
-          seriesKey(i),
-          { label: merchant, color: seriesColor(i) },
-        ])
-      ),
-    [recurringMerchants]
-  );
-
   if (isLoading) {
     return (
       <div className="trend-tab">
@@ -240,22 +250,39 @@ export function TrendAnalysisTab() {
       : `${monthYear(firstReport.Date)} – ${monthYear(lastReport.Date)}`;
   const latestMonthName = formatMonthName(new Date(lastReport.Date).getMonth() + 1);
 
-  const latestRate = savingsRateData[savingsRateData.length - 1].rate;
-  const previousRate = savingsRateData.at(-2)?.rate;
+  const latest = months[months.length - 1];
+  const previous = months.at(-2);
+  const noIncomeHeadline = `No income recorded in ${latestMonthName}`;
+
   const rateHeadline =
-    latestRate >= SAVINGS_TARGET
-      ? `Saved ${latestRate}% of income in ${latestMonthName}, on target`
-      : `Saved ${latestRate}% of income in ${latestMonthName}, ${
-          SAVINGS_TARGET - latestRate
-        } points under target`;
+    latest.savingsRate === null
+      ? noIncomeHeadline
+      : latest.savingsRate >= SAVINGS_TARGET
+        ? `Saved ${latest.savingsRate}% of income in ${latestMonthName}, on target`
+        : `Saved ${latest.savingsRate}% of income in ${latestMonthName}, ${plural(
+            SAVINGS_TARGET - latest.savingsRate,
+            'point'
+          )} under target`;
 
-  const coveredMonths = netPositionData.filter(d => d.income >= d.expenses).length;
+  const expenseRateHeadline =
+    latest.expenseRate === null
+      ? noIncomeHeadline
+      : latest.expenses > latest.income
+        ? `Spent ${latest.expenseRate}% of income in ${latestMonthName}, more than came in`
+        : `Spent ${latest.expenseRate}% of income in ${latestMonthName}`;
 
-  const recurringTotal = (row: Record<string, number | string> | undefined) =>
-    row === undefined
-      ? undefined
-      : recurringMerchants.reduce((sum, _, i) => sum + Number(row[seriesKey(i)] ?? 0), 0);
-  const latestRecurring = recurringTotal(recurringData.at(-1)) ?? 0;
+  const coveredMonths = months.filter(m => m.net >= 0).length;
+  const coveredOfTotal = `${coveredMonths} of ${plural(months.length, 'month')}`;
+
+  const latestCashFlow =
+    latest.net === 0
+      ? `Broke even in ${latestMonthName}`
+      : `${fmtCurrency(Math.abs(latest.net))} ${latest.net > 0 ? 'surplus' : 'deficit'} in ${latestMonthName}`;
+
+  const cashFlowData = months.map(({ month, net }) => {
+    const kind = net < 0 ? 'deficit' : 'surplus';
+    return { month, net, kind, fill: `var(--color-${kind})` };
+  });
 
   return (
     <div className="trend-tab">
@@ -263,62 +290,55 @@ export function TrendAnalysisTab() {
         <ChartCard
           title="Savings Rate"
           description="Percentage of income saved each month"
-          takeaway={{ headline: rateHeadline, trend: trendBetween(previousRate, latestRate), note: period }}
+          takeaway={{
+            headline: rateHeadline,
+            trend: trendBetween(previous?.savingsRate, latest.savingsRate),
+            note: period,
+          }}
         >
-          <ChartFrame
-            height={240}
-            config={savingsRateConfig}
-            label={`Area chart of monthly savings rate. ${savingsRateData
-              .map(d => `${d.month} ${d.rate}%`)
-              .join(', ')}.`}
-          >
-            <AreaChart data={savingsRateData} margin={CHART_MARGIN}>
-              <AreaGradient id={rateFillId} color="var(--color-rate)" />
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
-              <YAxis hide domain={[0, 'auto']} />
-              <ChartTooltip
-                cursor={false}
-                content={<ChartTooltipContent indicator="line" valueFormatter={fmtPercent} />}
-              />
-              <ReferenceLine
-                y={SAVINGS_TARGET}
-                ifOverflow="extendDomain"
-                {...REFERENCE_LINE_PROPS}
-                label={{
-                  value: `${SAVINGS_TARGET}% target`,
-                  position: 'insideTopRight',
-                  ...REFERENCE_LABEL_STYLE,
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="rate"
-                stroke="var(--color-rate)"
-                strokeWidth={2}
-                fill={`url(#${rateFillId})`}
-                activeDot={{ r: 4 }}
-                {...seriesAnimation()}
-              />
-            </AreaChart>
-          </ChartFrame>
+          <RateChart
+            data={months}
+            dataKey="savingsRate"
+            name="Savings rate"
+            color="var(--chart-1)"
+            reference={{ value: SAVINGS_TARGET, label: `${SAVINGS_TARGET}% target` }}
+          />
+        </ChartCard>
+
+        <ChartCard
+          title="Expense Rate"
+          description="Percentage of income spent each month"
+          revealIndex={1}
+          takeaway={{
+            headline: expenseRateHeadline,
+            trend: trendBetween(previous?.expenseRate, latest.expenseRate),
+            note: period,
+          }}
+        >
+          <RateChart
+            data={months}
+            dataKey="expenseRate"
+            name="Expense rate"
+            color="var(--chart-expenses)"
+            reference={{ value: ALL_OF_INCOME, label: 'All of income' }}
+          />
         </ChartCard>
 
         <ChartCard
           title="Net Position"
           description="Income, expenses and savings per month"
-          revealIndex={1}
+          wide
           takeaway={{
-            headline: `Income covered expenses in ${coveredMonths} of ${plural(netPositionData.length, 'month')}`,
+            headline: `Income covered expenses in ${coveredOfTotal}`,
             note: period,
           }}
         >
           <ChartFrame
             height={240}
             config={netPositionConfig}
-            label={`Grouped bar chart of income, expenses and savings across ${netPositionData.length} months.`}
+            label={`Grouped bar chart of income, expenses and savings across ${months.length} months.`}
           >
-            <BarChart data={netPositionData} margin={CHART_MARGIN} barGap={2}>
+            <BarChart data={months} margin={CHART_MARGIN} barGap={2}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
               <ChartTooltip content={<ChartTooltipContent valueFormatter={fmtCurrency} />} />
@@ -371,51 +391,44 @@ export function TrendAnalysisTab() {
           </ChartFrame>
         </ChartCard>
 
-        {recurringMerchants.length > 0 && (
-          <ChartCard
-            title="Recurring Transactions"
-            description="Payments charged once a month, in 2 or more months, and how their cost changes"
-            wide
-            takeaway={{
-              headline: `${plural(recurringMerchants.length, 'recurring payment')} came to ${fmtCurrency(
-                latestRecurring
-              )} in ${latestMonthName}`,
-              trend: trendBetween(recurringTotal(recurringData.at(-2)), latestRecurring),
-              note: period,
-            }}
+        <ChartCard
+          title="Monthly Cash Flow"
+          description="Income minus expenses each month; bars below the line are deficits"
+          wide
+          takeaway={{
+            headline: `${latestCashFlow}; ${coveredOfTotal} without a deficit`,
+            trend: trendBetween(previous?.net, latest.net),
+            note: period,
+          }}
+        >
+          <ChartFrame
+            height={280}
+            config={cashFlowConfig}
+            label={`Bar chart of monthly net cash flow. ${cashFlowData
+              .map(d => `${d.month} ${fmtCurrency(d.net)}`)
+              .join(', ')}.`}
           >
-            <ChartFrame
-              height={280}
-              config={recurringConfig}
-              label={`Line chart of recurring merchant costs over time: ${recurringMerchants
-                .map(([merchant]) => merchant)
-                .join(', ')}.`}
-            >
-              <LineChart data={recurringData} margin={CHART_MARGIN}>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
-                <ChartTooltip
-                  cursor={false}
-                  content={<ChartTooltipContent indicator="line" valueFormatter={fmtCurrency} />}
-                />
-                <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
-                {recurringMerchants.map(([merchant], i) => (
-                  <Line
-                    key={merchant}
-                    type="monotone"
-                    dataKey={seriesKey(i)}
-                    stroke={`var(--color-${seriesKey(i)})`}
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 4 }}
-                    connectNulls
-                    {...seriesAnimation()}
+            <BarChart data={cashFlowData} margin={CHART_MARGIN}>
+              <CartesianGrid vertical={false} />
+              <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    nameKey="kind"
+                    valueFormatter={v => fmtCurrency(Math.abs(v))}
                   />
-                ))}
-              </LineChart>
-            </ChartFrame>
-          </ChartCard>
-        )}
+                }
+              />
+              <ReferenceLine y={0} stroke={REFERENCE_LINE_PROPS.stroke} />
+              <Bar
+                dataKey="net"
+                radius={4}
+                shape={props => <Rectangle {...props} fill={props.payload.fill} />}
+                {...seriesAnimation()}
+              />
+            </BarChart>
+          </ChartFrame>
+        </ChartCard>
       </ChartGrid>
     </div>
   );

@@ -715,10 +715,10 @@ clears the session on any 401.
       override store was built for this and deliberately cut as over-engineered for the user count.
 - [ ] **No UI for editing merchants, patterns or categories** — they are maintained by SQL. Worth a
       management screen if a second user starts needing their own rules.
-- [ ] **Apply `019_shorter_category_display_names.sql` to Neon.** Renames two display names
+- [x] **Apply `019_shorter_category_display_names.sql` to Neon.** Renames two display names
       ("Groceries & Supermarkets" → "Groceries", "Subscriptions & Memberships" → "Subscriptions");
       `name` keys are untouched, so it is safe before or after deploying.
-- [ ] **Trend Analysis changes** (decided 2026-11-29; build on a branch after the redesign, in
+- [x] **Trend Analysis changes** (decided 2026-11-29; build on a branch after the redesign, in
       `organisms/trendAnalysisTab/TrendAnalysisTab.tsx`):
       - **Replace Recurring Transactions with Monthly Cash Flow.** Each month's net surplus or
         deficit, `TotalIncome − TotalExpenses` (the same Net as the Overview donut, which leaves out
