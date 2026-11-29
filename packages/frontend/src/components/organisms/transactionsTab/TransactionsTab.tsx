@@ -169,7 +169,7 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
                   <tr>
                     <th scope="col">Date</th>
                     <th scope="col">Description</th>
-                    <th scope="col">Amount</th>
+                    <th scope="col" className="transactions-tab__cell--amount">Amount</th>
                     <th scope="col">Category</th>
                   </tr>
                 </thead>

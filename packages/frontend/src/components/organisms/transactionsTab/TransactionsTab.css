@@ -61,6 +61,10 @@
   border-bottom: 1px solid var(--border-hairline);
 }
 
+.transactions-tab__table thead th.transactions-tab__cell--amount {
+  text-align: right;
+}
+
 .transactions-tab__table tbody tr {
   border-bottom: 1px solid var(--border-hairline);
   transition: background var(--dur-fast) var(--ease-standard);
@@ -88,10 +92,15 @@
   white-space: nowrap;
   color: var(--text-secondary) !important;
   width: 110px;
+  min-width: 110px;
 }
 
+/* Each category is its own table, so the columns only line up when every
+   column but this one has a content-independent width. width: 100% gives this
+   column all the slack; max-width: 0 stops a long description widening it. */
 .transactions-tab__cell--desc {
-  max-width: 300px;
+  width: 100%;
+  max-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -101,6 +110,7 @@
   white-space: nowrap;
   text-align: right;
   width: 120px;
+  min-width: 120px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -112,12 +122,6 @@
 .transactions-tab__select--changed .select__control {
   border-color: var(--data-warning);
   background-color: var(--data-warning-soft);
-}
-
-@media (max-width: 768px) {
-  .transactions-tab__cell--desc {
-    max-width: 160px;
-  }
 }
 
 @media (max-width: 640px) {
@@ -170,6 +174,7 @@
   .transactions-tab__cell--amount {
     grid-area: amount;
     width: auto;
+    min-width: 0;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
   }
@@ -177,6 +182,7 @@
   .transactions-tab__cell--date {
     grid-area: date;
     width: auto;
+    min-width: 0;
   }
 
   .transactions-tab__table .transactions-tab__cell--category {
