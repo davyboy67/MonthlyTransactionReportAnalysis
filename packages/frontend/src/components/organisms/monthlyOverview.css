@@ -1,44 +1,68 @@
 .monthly-overview {
-  position: relative;
-  width: 100%;
-  margin: 0;
-}
-
-.monthly-overview__centre {
-  position: absolute;
-  inset: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  gap: var(--space-1);
+  align-items: flex-start;
+  gap: var(--space-8);
 }
 
-.monthly-overview__centre-label {
+.monthly-overview__chart {
+  flex: 1;
+  min-width: 0;
+}
+
+.monthly-overview__net-label {
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
+  fill: var(--text-secondary);
+}
+
+.monthly-overview__net-value {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  fill: var(--tone);
+}
+
+.monthly-overview__legend {
+  min-width: 200px;
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.monthly-overview__legend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.monthly-overview__swatch {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+}
+
+.monthly-overview__legend-label {
+  flex: 1;
+  min-width: 0;
   color: var(--text-secondary);
 }
 
-/* Must fit inside the 62% inner radius of the donut, so it is sized down from
-   the section-title scale and allowed to wrap rather than overflow the ring. */
-.monthly-overview__centre-value {
-  max-width: 45%;
-  font-size: var(--text-base);
+.monthly-overview__legend-value {
   font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  text-align: center;
-  text-wrap: balance;
 }
 
-.monthly-overview__centre-value--positive {
-  color: var(--data-income);
-}
-
-.monthly-overview__centre-value--negative {
-  color: var(--data-expenses);
+@media (max-width: 1024px) {
+  .monthly-overview {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }

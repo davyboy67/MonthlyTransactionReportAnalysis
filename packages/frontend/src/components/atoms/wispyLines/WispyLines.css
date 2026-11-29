@@ -1,0 +1,61 @@
+.wispy-lines {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 72%;
+  height: 100%;
+  color: var(--tone);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 60%);
+  mask-image: linear-gradient(to right, transparent 0%, black 60%);
+}
+
+.wispy-lines__strand {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.wispy-lines__strand:nth-child(1) {
+  opacity: 0.6;
+}
+
+.wispy-lines__strand:nth-child(2) {
+  opacity: 0.38;
+}
+
+.wispy-lines__strand:nth-child(3) {
+  opacity: 0.22;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wispy-lines__strand {
+    stroke-dasharray: 1;
+    animation: wisp-draw calc(var(--dur-chart) * 1.5) var(--ease-out) both;
+  }
+
+  .wispy-lines__strand:nth-child(2) {
+    animation-delay: var(--dur-fast);
+  }
+
+  .wispy-lines__strand:nth-child(3) {
+    animation-delay: calc(var(--dur-fast) * 2);
+  }
+
+  /* Hold the strands undrawn until a scroll-reveal ancestor comes into view. */
+  [data-reveal]:not([data-revealed='true']) .wispy-lines__strand {
+    animation: none;
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes wisp-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

@@ -22,7 +22,8 @@ export function ProgressBar({ value, label }: ProgressBarProps) {
       aria-label={label}
     >
       <div
-        className={`progress-bar__fill${isOver ? " progress-bar__fill--over" : ""}`}
+        className="progress-bar__fill"
+        data-tone={isOver ? "expenses" : "income"}
         style={{ width: `${fill}%` }}
       />
     </div>

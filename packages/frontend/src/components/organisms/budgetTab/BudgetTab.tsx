@@ -6,7 +6,10 @@ import { BudgetTable } from '../budgetTable/BudgetTable';
 import { Surface } from '../../atoms/surface/Surface';
 import { TableSkeleton } from '../../atoms/skeleton/Skeleton';
 import { MonthNav } from '../../molecules/monthNav/MonthNav';
+import { StatPill } from '../../molecules/statPill/StatPill';
+import { Badge } from '../../atoms/badge/Badge';
 import type { MonthSelection } from '../../../hooks/useMonthSelection';
+import { Button } from '../../atoms/button/Button';
 import './BudgetTab.css';
 
 interface BudgetTabProps {
@@ -187,69 +190,65 @@ export function BudgetTab({ selection, reportAnalysis }: BudgetTabProps) {
             </div>
           )}
           {actualIncome !== undefined && (
-            <span className="budget-tab__income-actual">Actual: {fmt(actualIncome)}</span>
+            <Badge tone="income">Actual: {fmt(actualIncome)}</Badge>
           )}
         </div>
 
-        <label className="budget-tab__prev-label">
-          <input
-            type="checkbox"
-            checked={usePreviousBudget}
-            disabled={readOnly || isLoading}
-            onChange={e => handleUsePreviousBudget(e.target.checked)}
-          />
-          Use previous budget
-        </label>
+        {!readOnly && (
+          <label className="budget-tab__prev-label">
+            <input
+              type="checkbox"
+              checked={usePreviousBudget}
+              disabled={isLoading}
+              onChange={e => handleUsePreviousBudget(e.target.checked)}
+            />
+            Use previous budget
+          </label>
+        )}
 
         <div className="tab-actions">
           {saveError && <span className="tab-error-text">{saveError}</span>}
           {readOnly ? (
-            <span className="tab-amber-badge">Read only, month has ended</span>
+            <Badge tone="warning">Read only, month has ended</Badge>
           ) : (
-            <button
-              className="tab-primary-btn"
+            <Button
               onClick={handleSave}
               disabled={isSaving || isLoading}
             >
               {isSaving ? 'Saving…' : budgetId > 0 ? 'Update Budget' : 'Save Budget'}
-            </button>
+            </Button>
           )}
         </div>
       </Surface>
 
-      <Surface className="budget-tab__summary">
-        <div className="budget-tab__metric">
-          <span className="budget-tab__metric-label">Total Budgeted</span>
-          <span className="budget-tab__metric-value">{fmt(totalBudgeted)}</span>
-        </div>
-        <div className="budget-tab__metric">
-          <span className="budget-tab__metric-label">
-            vs {actualIncome !== undefined ? 'Actual' : 'Anticipated'} Income
-          </span>
-          {vsIncomePercent !== undefined ? (
-            <span className="budget-tab__metric-value">{vsIncomePercent}%</span>
-          ) : (
-            <span className="budget-tab__metric-value budget-tab__metric-value--muted">
-              <small>Set anticipated income above</small>
-            </span>
-          )}
-        </div>
-        <div className="budget-tab__metric">
-          <span className="budget-tab__metric-label">Unallocated</span>
-          {unallocated !== undefined ? (
-            <span
-              className={`budget-tab__metric-value${unallocated < 0 ? ' budget-tab__metric-value--negative' : ''}`}
-            >
-              {fmt(Math.abs(unallocated))}
-              {unallocated < 0 && <small> over-budgeted</small>}
-            </span>
-          ) : (
-            <span className="budget-tab__metric-value budget-tab__metric-value--muted">
-              <small>Set anticipated income above</small>
-            </span>
-          )}
-        </div>
-      </Surface>
+      <dl className="budget-tab__summary">
+        <StatPill
+          label="Total Budgeted"
+          value={fmt(totalBudgeted)}
+          tone="savings"
+          hint="The budgets for every spending category, added together."
+        />
+        <StatPill
+          label={`vs ${actualIncome !== undefined ? 'Actual' : 'Anticipated'} Income`}
+          value={vsIncomePercent !== undefined ? `${vsIncomePercent}%` : '—'}
+          subtitle={vsIncomePercent === undefined ? 'Set anticipated income above' : undefined}
+          tone={vsIncomePercent !== undefined ? 'income' : undefined}
+          hint="Your total budget as a share of income: actual income once the statement is uploaded, otherwise your anticipated income. Above 100% means you have budgeted more than you earn."
+        />
+        <StatPill
+          label="Unallocated"
+          value={unallocated !== undefined ? fmt(Math.abs(unallocated)) : '—'}
+          subtitle={
+            unallocated === undefined
+              ? 'Set anticipated income above'
+              : unallocated < 0
+                ? 'Over-budgeted'
+                : undefined
+          }
+          tone={unallocated === undefined ? undefined : unallocated < 0 ? 'expenses' : 'income'}
+          hint="Income not yet given to a budget category. If your budgets add up to more than your income, this shows how far over you are."
+        />
+      </dl>
 
       {isLoading ? (
         <Surface>

@@ -19,7 +19,8 @@
     /* Path aliases */
     "baseUrl": ".",
     "paths": {
-      "@transaction-report/shared": ["../shared/dist/esm"]
+      "@transaction-report/shared": ["../shared/dist/esm"],
+      "@/*": ["./src/*"]
     },
 
     /* Linting */

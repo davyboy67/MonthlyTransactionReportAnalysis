@@ -53,16 +53,17 @@
   font-size: var(--text-sm);
   color: var(--text-secondary);
   text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.budget-row__diff--under {
-  color: var(--data-income);
-  font-weight: var(--weight-semibold);
+/* Phones hide the Difference and Progress columns, so the flag carries "over" instead. */
+.budget-row__actual-flag {
+  display: none;
 }
 
-.budget-row__diff--over {
-  color: var(--data-expenses);
+.budget-row__diff[data-tone] {
+  color: var(--tone);
   font-weight: var(--weight-semibold);
 }
 
@@ -79,22 +80,42 @@
 
 /* Non-colour channel for over-budget. See the comment in BudgetCategoryRow.tsx. */
 .budget-row__over-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   padding: 1px var(--space-2);
-  border-radius: var(--radius-pill);
-  background-color: var(--data-expenses-soft);
-  border: 1px solid var(--data-expenses-softborder);
-  color: var(--data-expenses);
   font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
-  white-space: nowrap;
 }
 
 .budget-row__no-data {
   color: var(--text-tertiary);
   font-size: var(--text-sm);
+}
+
+@media (max-width: 640px) {
+  .budget-row__diff,
+  .budget-row__bar {
+    display: none;
+  }
+
+  .budget-row__name,
+  .budget-row__budget,
+  .budget-row__actual {
+    padding-inline: var(--space-3);
+  }
+
+  .budget-row__input {
+    width: 5.5rem;
+    padding-inline: var(--space-2);
+  }
+
+  .budget-row__actual[data-tone] {
+    color: var(--tone);
+    font-weight: var(--weight-semibold);
+  }
+
+  .budget-row__actual-flag {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-right: var(--space-1);
+  }
 }

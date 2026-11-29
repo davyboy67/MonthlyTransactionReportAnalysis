@@ -2,55 +2,6 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-4);
-  margin: 0 0 var(--space-6);
-}
-
-.metric-card {
-  padding: var(--space-5) var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  transition: border-color var(--dur-base) var(--ease-standard);
-}
-
-/* Flat surfaces: the hover reads through the border, not a lift. */
-.metric-card:hover {
-  border-color: var(--border-strong);
-}
-
-.metric-card__label {
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  margin: 0;
-}
-
-.metric-card__body {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.metric-card__value {
-  display: block;
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
-  color: var(--text-primary);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-  font-variant-numeric: tabular-nums;
-  margin: 0;
-}
-
-.metric-card__subtitle {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
   margin: 0;
 }
 

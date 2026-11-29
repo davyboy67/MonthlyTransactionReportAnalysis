@@ -71,7 +71,7 @@
 }
 
 .transactions-tab__table tbody tr:hover {
-  background: var(--surface-card);
+  background: var(--surface-hover);
 }
 
 .transactions-tab__row--changed {
@@ -104,39 +104,88 @@
   font-variant-numeric: tabular-nums;
 }
 
-.transactions-tab__cell--category {
-  width: 180px;
-}
-
+/* --category-chars is the longest category name, so no option is ever cut off. */
 .transactions-tab__select {
-  width: 100%;
-  padding: var(--space-4) var(--space-4);
-  background: var(--surface-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-standard);
-  color-scheme: dark;
+  width: calc(var(--category-chars, 24) * 1ch + 3rem);
 }
 
-.transactions-tab__select option {
-  background: var(--surface-card);
-  color: var(--text-primary);
-}
-
-.transactions-tab__select:focus {
-  border-color: var(--data-income);
-}
-
-.transactions-tab__select--changed {
+.transactions-tab__select--changed .select__control {
   border-color: var(--data-warning);
-  background: var(--data-warning-soft);
+  background-color: var(--data-warning-soft);
 }
 
 @media (max-width: 768px) {
   .transactions-tab__cell--desc {
     max-width: 160px;
+  }
+}
+
+@media (max-width: 640px) {
+  .transactions-tab__group-header {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .transactions-tab__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .transactions-tab__table,
+  .transactions-tab__table tbody {
+    display: block;
+  }
+
+  .transactions-tab__table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'desc amount'
+      'date date'
+      'category category';
+    column-gap: var(--space-3);
+    row-gap: var(--space-1);
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+
+  .transactions-tab__table td {
+    padding: 0;
+  }
+
+  .transactions-tab__cell--desc {
+    grid-area: desc;
+    max-width: none;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .transactions-tab__cell--amount {
+    grid-area: amount;
+    width: auto;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+
+  .transactions-tab__cell--date {
+    grid-area: date;
+    width: auto;
+  }
+
+  .transactions-tab__table .transactions-tab__cell--category {
+    grid-area: category;
+    padding-top: var(--space-2);
+  }
+
+  .transactions-tab__select {
+    display: grid;
+    width: 100%;
   }
 }

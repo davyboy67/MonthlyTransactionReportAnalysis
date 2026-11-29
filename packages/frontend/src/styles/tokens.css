@@ -7,22 +7,28 @@
  */
 
 :root {
-  --surface-page: #ffffff;
-  --surface-sunken: #f7f6f3;
+  --ink: #1b1f27;
+
+  --surface-page: #f4f4f2;
+  --surface-sunken: #efefec;
   --surface-card: #ffffff;
-  --surface-raised: #fcfcfb;
-  --surface-hover: #f2f1ed;
-  --surface-active: #ebeae5;
+  --surface-raised: #fafaf8;
+  --surface-hover: #eeeeea;
+  --surface-active: #e6e6e1;
+  --surface-pill: #eaeae6;
 
-  --border-hairline: #eaeaea;
-  --border-strong: #d8d6d0;
+  --bg-gradient: linear-gradient(180deg, var(--surface-card) 0, var(--surface-page) 640px);
+  --auth-backdrop: linear-gradient(180deg, #131313 0%, #1c1c1b 50%, #0f0f0f 100%);
 
-  --text-primary: #111111;
-  --text-secondary: #5b5f66;
-  --text-tertiary: #6c7079;
+  --border-hairline: #e2e2dd;
+  --border-strong: #cdcdc7;
 
-  --accent: #111111;
-  --accent-hover: #2f3437;
+  --text-primary: var(--ink);
+  --text-secondary: #4a505c;
+  --text-tertiary: #626772;
+
+  --accent: var(--ink);
+  --ink-gradient: linear-gradient(180deg, #343a46 0%, #15181e 100%);
   --text-on-accent: #ffffff;
   --focus-ring: #2b4fa8;
 
@@ -41,17 +47,22 @@
   --data-savings-softborder: #d3ddf2;
   --data-warning-softborder: #ecdcb8;
 
-  --chart-grid: #efeeea;
-  --chart-axis: #6c7079;
-  --chart-tooltip-bg: #ffffff;
-  --chart-tooltip-border: #eaeaea;
-  --chart-cursor-fill: rgba(17, 17, 17, 0.04);
-  --chart-cursor-line: rgba(17, 17, 17, 0.18);
+  --chart-1: var(--ink);
+  --chart-2: #434a58;
+  --chart-3: #6e7584;
+  --chart-4: #9da2ad;
+  --chart-5: #c6c9d0;
+  --chart-income: var(--chart-1);
+  --chart-expenses: var(--chart-3);
+  --chart-savings: var(--chart-5);
+  --chart-reference: var(--chart-4);
 
-  --overlay-scrim: rgba(23, 21, 18, 0.4);
+  --overlay-scrim: color-mix(in srgb, var(--ink) 45%, transparent);
+  --press-ring: color-mix(in srgb, var(--ink) 25%, transparent);
+  --field-focus-ring: color-mix(in srgb, var(--ink) 10%, transparent);
 
-  --font-sans: 'Geist Variable', 'Geist', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Libre Caslon Text', Georgia, 'Times New Roman', serif;
 
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
@@ -60,6 +71,7 @@
   --text-lg: 1.0625rem;
   --text-xl: 1.375rem;
   --text-2xl: 1.875rem;
+  --text-3xl: 2rem;
 
   --leading-tight: 1.2;
   --leading-snug: 1.35;
@@ -69,8 +81,8 @@
   --weight-medium: 500;
   --weight-semibold: 600;
 
-  --tracking-tight: -0.01em;
   --tracking-wide: 0.08em;
+  --tracking-eyebrow: 0.12em;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -86,14 +98,24 @@
 
   --radius-xs: 4px;
   --radius-sm: 6px;
+  --radius-control: 8px;
   --radius-md: 10px;
   --radius-lg: 12px;
+  --radius-xl: 20px;
   --radius-pill: 999px; /* never a container */
 
-  --shadow-xs: 0 1px 2px rgba(23, 21, 18, 0.04);
-  --shadow-sm: 0 2px 8px rgba(23, 21, 18, 0.04);
-  --shadow-md: 0 8px 24px rgba(23, 21, 18, 0.05);
-  --shadow-modal: 0 16px 48px rgba(23, 21, 18, 0.05);
+  --control-height: 2.5rem;
+  --field-height: 3.75rem;
+  --stat-pill-min-height: 8.5rem;
+
+  --shadow-xs: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+  --shadow-sm: 0 2px 8px color-mix(in srgb, var(--ink) 6%, transparent);
+  --shadow-md: 0 8px 24px color-mix(in srgb, var(--ink) 8%, transparent);
+  --shadow-card:
+    0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent),
+    0 10px 28px -12px color-mix(in srgb, var(--ink) 16%, transparent);
+  --shadow-modal: 0 16px 48px color-mix(in srgb, var(--ink) 14%, transparent);
+  --shadow-button: 0 8px 18px -8px color-mix(in srgb, var(--ink) 50%, transparent);
 
   --z-base: 0;
   --z-raised: 1;
@@ -102,61 +124,15 @@
   --z-overlay: 300;
   --z-modal: 400;
   --z-toast: 500;
+  --z-tooltip: 600;
 
   --dur-fast: 120ms;
   --dur-base: 180ms;
+  --dur-enter: 280ms;
+  --dur-emphasis: 450ms;
   --dur-slow: 600ms;
+  --dur-chart: 900ms; /* CHART_ANIMATION_MS in hooks/motion.ts */
+  --stagger-step: 70ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-}
-
-:root[data-theme='dark'] {
-  --surface-page: #121211;
-  --surface-sunken: #0d0d0c;
-  --surface-card: #191918;
-  --surface-raised: #201f1e;
-  --surface-hover: #232322;
-  --surface-active: #2b2a29;
-
-  --border-hairline: #2a2a28;
-  --border-strong: #3a3a37;
-
-  --text-primary: #ededec;
-  --text-secondary: #a6a6a1;
-  --text-tertiary: #8a8a85;
-
-  --accent: #ededec;
-  --accent-hover: #ffffff;
-  --text-on-accent: #121211;
-  --focus-ring: #7aa2f7;
-
-  --data-income: #4fbf80;
-  --data-expenses: #e0736b;
-  --data-savings: #7aa2f7;
-  --data-warning: #e2b44f;
-
-  --data-income-soft: #16261e;
-  --data-expenses-soft: #2a1918;
-  --data-savings-soft: #171d2b;
-  --data-warning-soft: #2a2314;
-
-  --data-income-softborder: #21402f;
-  --data-expenses-softborder: #452a27;
-  --data-savings-softborder: #263149;
-  --data-warning-softborder: #453a22;
-
-  --chart-grid: #262625;
-  --chart-axis: #8a8a85;
-  --chart-tooltip-bg: #201f1e;
-  --chart-tooltip-border: #3a3a37;
-  --chart-cursor-fill: rgba(255, 255, 255, 0.06);
-  --chart-cursor-line: rgba(255, 255, 255, 0.24);
-
-  --overlay-scrim: rgba(0, 0, 0, 0.6);
-
-  /* Deliberately none: at this opacity a shadow is invisible on a dark card. */
-  --shadow-xs: none;
-  --shadow-sm: none;
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
-  --shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.45);
 }

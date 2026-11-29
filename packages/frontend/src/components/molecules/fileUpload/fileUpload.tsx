@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
-import { CloudArrowUp, FileCsv } from '@phosphor-icons/react';
+import { IconCloudUpload, IconFileTypeCsv } from '@tabler/icons-react';
+import { Icon } from '../../atoms/icon/Icon';
 import './FileUpload.css';
 
 interface FileUploadProps {
@@ -55,14 +56,14 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileUploaded, accepted
         accept={acceptedFileTypes}
         aria-describedby={hintId}
       />
-      <CloudArrowUp className="file-upload-icon" size={32} aria-hidden="true" />
+      <Icon icon={IconCloudUpload} className="file-upload-icon" size={32} />
       <span className="file-upload-title">Upload transaction history file (CSV)</span>
       <span className="file-upload-hint" id={hintId}>
         Click to browse or drag and drop
       </span>
       {fileName && (
         <span className="file-upload-filename" role="status">
-          <FileCsv size={15} aria-hidden="true" />
+          <Icon icon={IconFileTypeCsv} />
           {fileName}
         </span>
       )}

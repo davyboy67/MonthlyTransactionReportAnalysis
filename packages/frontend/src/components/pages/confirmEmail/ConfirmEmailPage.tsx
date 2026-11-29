@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { apiClient, toApiError } from '@transaction-report/shared';
 import type { ApiError } from '@transaction-report/shared';
-import { Surface } from '../../atoms/surface/Surface';
+import { AuthShell } from '../../molecules/authShell/AuthShell';
+import { Button } from '../../atoms/button/Button';
 
 interface ConfirmEmailPageProps {
   token: string;
@@ -79,83 +80,78 @@ export function ConfirmEmailPage({ token, onConfirmed, onBack, backLabel }: Conf
 
   if (link.status === 'checking') {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Confirm your email</h1>
-          <p className="auth-card__subtitle">Checking your link…</p>
-        </Surface>
-      </main>
+      <AuthShell>
+        <h1 className="auth-card__title">Confirm your email</h1>
+        <p className="auth-card__subtitle">Checking your link…</p>
+      </AuthShell>
     );
   }
 
   if (link.status === 'unusable') {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Confirm your email</h1>
-          <p className="auth-card__subtitle" role="alert">
-            {link.reason}
+      <AuthShell>
+        <h1 className="auth-card__title">Confirm your email</h1>
+        <p className="auth-card__subtitle" role="alert">
+          {link.reason}
+        </p>
+        {!link.canRetry && (
+          <p className="auth-card__subtitle">
+            Sign in to ask for a new link or to use a different address.
           </p>
-          {!link.canRetry && (
-            <p className="auth-card__subtitle">
-              Sign in to ask for a new link or to use a different address.
-            </p>
-          )}
+        )}
 
-          {link.canRetry && (
-            <button
-              type="button"
-              className="tab-primary-btn auth-card__submit"
-              onClick={() => {
-                setLink({ status: 'checking' });
-                setCheckAttempt(attempt => attempt + 1);
-              }}
-            >
-              Try again
-            </button>
-          )}
+        {link.canRetry && (
+          <Button
+            type="button"
+            className="auth-card__submit"
+            onClick={() => {
+              setLink({ status: 'checking' });
+              setCheckAttempt(attempt => attempt + 1);
+            }}
+          >
+            Try again
+          </Button>
+        )}
 
-          <button type="button" className="tab-ghost-btn auth-card__submit" onClick={onBack}>
-            {backLabel}
-          </button>
-        </Surface>
-      </main>
+        <Button type="button" variant="ghost" className="auth-card__submit" onClick={onBack}>
+          {backLabel}
+        </Button>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="auth-page">
-      <Surface className="auth-card">
-        <h1 className="auth-card__title">Confirm your email</h1>
-        <p className="auth-card__subtitle">
-          Hi {link.firstName}, confirm <strong>{link.email}</strong> as the email for your
-          Transaction Report account.
-        </p>
+    <AuthShell>
+      <h1 className="auth-card__title">Confirm your email</h1>
+      <p className="auth-card__subtitle">
+        Hi {link.firstName}, confirm <strong>{link.email}</strong> as the email for your
+        BudgetWise account.
+      </p>
 
-        {error && (
-          <div className="tab-error-text" role="alert">
-            {error}
-          </div>
-        )}
+      {error && (
+        <div className="tab-error-text" role="alert">
+          {error}
+        </div>
+      )}
 
-        <button
-          type="button"
-          className="tab-primary-btn auth-card__submit"
-          onClick={handleConfirm}
-          disabled={submitting}
-        >
-          {submitting ? 'Confirming…' : 'Confirm my email'}
-        </button>
+      <Button
+        type="button"
+        className="auth-card__submit"
+        onClick={handleConfirm}
+        disabled={submitting}
+      >
+        {submitting ? 'Confirming…' : 'Confirm my email'}
+      </Button>
 
-        <button
-          type="button"
-          className="tab-ghost-btn auth-card__submit"
-          onClick={onBack}
-          disabled={submitting}
-        >
-          {backLabel}
-        </button>
-      </Surface>
-    </main>
+      <Button
+        type="button"
+        variant="ghost"
+        className="auth-card__submit"
+        onClick={onBack}
+        disabled={submitting}
+      >
+        {backLabel}
+      </Button>
+    </AuthShell>
   );
 }

@@ -302,8 +302,35 @@ signups start unconfirmed.
   `jsonwebtoken` are pure JS (chosen deliberately) and bundle fine, as does
   `@aws-sdk/client-sesv2`. pdfkit font data (`.afm`) is added to the zip by the bundle script.
 - **Layering:** thin route → service (business logic) → repository (TypeORM). Thread `userId` explicitly.
-- **Frontend styling:** atomic-design components + shared tab classes in `styles/tab-shared.css`;
-  design tokens in `theme/theme.ts` (exposed as CSS vars). Reuse the shared classes for new tabs.
+- **Frontend styling:** plain CSS, atomic-design components, everything from tokens. Light only.
+  Headings are Libre Caslon Text, everything else Inter.
+  - **Tokens** (`styles/tokens.css`): colours (mirrored in `shared/src/design/tokens.ts` for the
+    PDF and email; the parity test fails on drift and follows `var()` references), the `--ink`
+    every shadow and ring is mixed from, the chart scale `--chart-1…5` (with `--chart-income`,
+    `--chart-expenses`, `--chart-savings`, `--chart-reference`), type, spacing, radii, control
+    sizes, z-index and motion (`--dur-*`, `--stagger-step`). JS mirrors the two motion values it
+    needs in `hooks/motion.ts`, which also turns animation off under reduced motion and when
+    printing.
+  - **Meaning → colour** lives only in `styles/tones.css`: set `data-tone="income|expenses|savings|warning"`
+    and read `--tone`, `--tone-soft`, `--tone-border`. The `Tone` type is in `styles/tone.ts`.
+  - **Atoms:** `Surface` (card; `reveal` fades it in on scroll, `revealIndex` staggers a row),
+    `Button` (`primary` | `ghost` | `danger`), `Badge` (tone), `Icon` (Tabler, 1.5 stroke),
+    `Select`, `Tooltip`, `Tabs`, `Modal`, `Skeleton`.
+  - **Molecules:** `StatPill` (+ `WispyLines`, optional `hint`), `InfoTip`, `FloatingField`,
+    `AuthShell`, `MonthNav`, `ChartCard`/`ChartGrid`, `ChartFrame`, `ChartFooter`.
+  - **Adding a chart:** a `ChartCard` (title, description, `takeaway`, `wide`, `revealIndex`) around
+    a `ChartFrame` (label, height, shadcn `config`), with Recharts inside. Take margins, axis props,
+    reference-line styling, `seriesColor`, `seriesAnimation` and `AreaGradient` from
+    `molecules/chartFrame`; colours from the `--chart-*` tokens via the config.
+  - Every `button` gets the press ring from `interaction/pressFeedback.ts`; nothing to add per
+    button.
+- **Tailwind is only for shadcn components** (`src/components/ui`, e.g. `chart.tsx`).
+  `styles/tailwind.css` imports Tailwind's theme and utilities but not its preflight reset, and
+  maps the few shadcn variables onto our tokens. `tokens.css` is unlayered, so it wins wherever
+  Tailwind's theme reuses a variable name (`--font-sans`, `--radius-*`, `--shadow-*`, …). Do not
+  define shadcn's `--accent`: it would replace ours. The shadcn CLI cannot install from this
+  folder; add a component by copying it from the registry
+  (`https://ui.shadcn.com/r/styles/new-york-v4/<name>.json`) and pointing `cn` at `@/lib/utils`.
 
 ---
 
@@ -560,6 +587,15 @@ clears the session on any 401.
 - **Savings is not a spending category anywhere** — `isSpendingCategory` / `isIncomeCategory` in `shared` replace four slightly different checks. The dashboard's Top Spending Categories previously included Savings, so its "% of spending" now divides by expenses only.
 - **Email addresses are verified at signup, and again on every change** (decided 2026-11-22) — without verification, a user who mistypes their address sends their own monthly reports (bank data) to a stranger, and the real owner of that inbox can use "Forgot password" to take the account over. Verifying only before the first report email was considered: about half the work and no signup friction, but it leaves the takeover path open and still lets junk signups through. Verifying at signup closes both, at the cost of every new user leaving the app once to confirm. Users can also change their email in Settings, and a new address needs the same confirmation before it takes effect. How it works is in §6 Email verification.
 - **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
+- **Bank-style redesign** (2026-11-29). The goal was to look like a bank rather than a template.
+  - **Palette and fonts.** A white→warm-grey page (`#F4F4F2`) with slate-black ink, Libre Caslon Text headings and Inter body text, both free.
+  - **Light only.** Dark mode was removed to keep one palette done well. The PDF and emails pick up the new neutrals through `THEME.light`.
+  - **Data colours unchanged.** The income, expenses and savings colours are the same as before, so meaning carries over.
+  - **Pills.** A stat is shown as a neutral pill, with thin strands in its data colour instead of a tinted fill.
+  - **Icons.** Tabler at 1.5 stroke everywhere, through the `Icon` atom.
+  - **Charts.** They are shadcn's Recharts wrappers, with Tailwind added only for them and no preflight, so the rest of the app is untouched. They use one ink family in five shades (`--chart-1`…`--chart-5`) rather than the data colours, have no Y axis, and end with a takeaway line (`ChartFooter`). Series with free-text names (categories, merchants) get positional keys (`s0`…), because shadcn turns config keys into CSS variable names.
+  - **Motion.** Kept restrained: a scroll reveal, charts animating once in view, a press ring on clicks, a sliding tab underline, and a count-up on the four headline figures. All of it is off under `prefers-reduced-motion`.
+  - **Login.** A centred white card on a dark page, with a portrait photo anchored at full height on wide screens so it is never upscaled. "Remember my email" stores only the email, in `localStorage['remembered-email']`.
 
 ---
 
@@ -679,6 +715,25 @@ clears the session on any 401.
       override store was built for this and deliberately cut as over-engineered for the user count.
 - [ ] **No UI for editing merchants, patterns or categories** — they are maintained by SQL. Worth a
       management screen if a second user starts needing their own rules.
+- [ ] **Apply `019_shorter_category_display_names.sql` to Neon.** Renames two display names
+      ("Groceries & Supermarkets" → "Groceries", "Subscriptions & Memberships" → "Subscriptions");
+      `name` keys are untouched, so it is safe before or after deploying.
+- [ ] **Trend Analysis changes** (decided 2026-11-29; build on a branch after the redesign, in
+      `organisms/trendAnalysisTab/TrendAnalysisTab.tsx`):
+      - **Replace Recurring Transactions with Monthly Cash Flow.** Each month's net surplus or
+        deficit, `TotalIncome − TotalExpenses` (the same Net as the Overview donut, which leaves out
+        money moved to savings), as bars above and below a zero line, with surplus and deficit in
+        different ink shades. Same months as the rest of the tab (up to 12). The recurring chart
+        goes because recurring payments are flat by nature, so on real data it only drew straight
+        lines. Remove its `recurringMerchants` / `recurringData` / `recurringConfig` code, but keep
+        `chargesByPayee` in `shared`: the PDF insights still use it.
+      - **Add an Expense Rate chart beside Savings Rate**: `TotalExpenses / TotalIncome`, mirroring
+        Savings Rate (`TotalSavings / TotalIncome`). It goes above 100% in a month that overspends;
+        let it, since that is the point of the chart.
+      - **New order:** Savings Rate and Expense Rate side by side, then Net Position at full width
+        (it loses its partner), Top 5 Spending Categories, and Monthly Cash Flow last.
+      - Follow the redesign's chart conventions (§11): ink shades `--chart-1`…`--chart-5`, no Y
+        axis, `ChartFrame` for the scroll reveal, and a `ChartFooter` takeaway line.
 
 ---
 

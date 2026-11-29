@@ -9,6 +9,8 @@ import {
 } from '@transaction-report/shared';
 import type { CyclePayDays } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
+import { Select } from '../../atoms/select/Select';
+import { Button } from '../../atoms/button/Button';
 
 interface PayDayDialogProps {
   month: number;
@@ -49,13 +51,13 @@ export function PayDayDialog({
     <Modal title={`Report for ${formatMonthLabel(month, year)}`} onClose={onCancel}>
       <label className="modal-field">
         <span>Bank</span>
-        <select value={bank} onChange={event => setBank(event.target.value as Bank)}>
+        <Select value={bank} onChange={event => setBank(event.target.value as Bank)}>
           {BANK_OPTIONS.map(option => (
             <option key={option.id} value={option.id}>
               {option.label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="modal-field">
         <span>Pay day in {formatMonthName(previousDate.getMonth() + 1)}</span>
@@ -89,16 +91,15 @@ export function PayDayDialog({
       </p>
 
       <div className="modal-actions">
-        <button className="tab-ghost-btn" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          className="tab-primary-btn"
+        </Button>
+        <Button
           disabled={!canConfirm}
           onClick={() => onConfirm({ previousMonth, targetMonth }, bank)}
         >
           Upload
-        </button>
+        </Button>
       </div>
     </Modal>
   );

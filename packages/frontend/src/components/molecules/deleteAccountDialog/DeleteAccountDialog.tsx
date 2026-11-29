@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiClient, DELETION_RETENTION_DAYS, toApiError } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
+import { Button } from '../../atoms/button/Button';
 import './DeleteAccountDialog.css';
 
 interface DeleteAccountDialogProps {
@@ -65,16 +66,16 @@ export function DeleteAccountDialog({ onClose, returnFocusTo }: DeleteAccountDia
       )}
 
       <div className="modal-actions">
-        <button className="tab-ghost-btn" onClick={onClose} disabled={deleting}>
+        <Button variant="ghost" onClick={onClose} disabled={deleting}>
           Cancel
-        </button>
-        <button
-          className="tab-primary-btn delete-account__confirm"
+        </Button>
+        <Button
+          variant="danger"
           onClick={handleDelete}
           disabled={confirmation !== CONFIRM_WORD || deleting}
         >
           {deleting ? 'Deleting…' : 'Delete my account'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import type { CSSProperties } from 'react';
 import {
   apiClient,
   formatZar,
@@ -11,9 +12,13 @@ import type {
   ITransaction,
 } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
+import { Select } from '../../atoms/select/Select';
+import { Tooltip } from '../../atoms/tooltip/Tooltip';
+import { Badge } from '../../atoms/badge/Badge';
 import { TableSkeleton } from '../../atoms/skeleton/Skeleton';
 import { MonthNav } from '../../molecules/monthNav/MonthNav';
 import type { MonthSelection } from '../../../hooks/useMonthSelection';
+import { Button } from '../../atoms/button/Button';
 import './TransactionsTab.css';
 
 interface TransactionsTabProps {
@@ -93,9 +98,13 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
   const hasPendingChanges = pendingChanges.size > 0;
 
   const allTransactions: ITransaction[] = report?.CategorySummaries.flatMap(cs => cs.Transactions) ?? [];
+  const longestCategoryName = Math.max(0, ...categories.map(cat => cat.displayName.length));
 
   return (
-    <div className="transactions-tab">
+    <div
+      className="transactions-tab"
+      style={{ '--category-chars': longestCategoryName } as CSSProperties}
+    >
       <Surface className="tab-header">
         <MonthNav
           month={month}
@@ -106,22 +115,23 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
 
         <div className="tab-actions">
           {hasPendingChanges && (
-            <span className="tab-amber-badge">{pendingChanges.size} unsaved change{pendingChanges.size !== 1 ? 's' : ''}</span>
+            <Badge tone="warning">
+              {pendingChanges.size} unsaved change{pendingChanges.size !== 1 ? 's' : ''}
+            </Badge>
           )}
-          <button
-            className="tab-ghost-btn"
+          <Button
+            variant="ghost"
             onClick={handleReset}
             disabled={!hasPendingChanges || saving}
           >
             Reset
-          </button>
-          <button
-            className="tab-primary-btn"
+          </Button>
+          <Button
             onClick={handleSave}
             disabled={!hasPendingChanges || saving}
           >
             {saving ? 'Saving…' : 'Save Changes'}
-          </button>
+          </Button>
         </div>
       </Surface>
 
@@ -143,7 +153,7 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
         report.CategorySummaries
           .filter(cs => cs.Transactions.length > 0)
           .map(cs => (
-            <Surface key={cs.CategoryName} className="transactions-tab__group">
+            <Surface key={cs.CategoryName} className="transactions-tab__group" reveal>
               <div className="transactions-tab__group-header">
                 <span className="transactions-tab__group-name">{cs.CategoryName}</span>
                 <span className="transactions-tab__group-total">{formatZar(cs.TotalAmount)}</span>
@@ -171,10 +181,12 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
                     return (
                       <tr key={transactionId ?? idx} className={isPending ? 'transactions-tab__row--changed' : ''}>
                         <td className="transactions-tab__cell--date">{formatShortDate(t.Date)}</td>
-                        <td className="transactions-tab__cell--desc">{t.Description}</td>
+                        <Tooltip content={t.Description} onlyWhenTruncated>
+                          <td className="transactions-tab__cell--desc">{t.Description}</td>
+                        </Tooltip>
                         <td className="transactions-tab__cell--amount">{formatZar(t.Amount)}</td>
                         <td className="transactions-tab__cell--category">
-                          <select
+                          <Select
                             className={`transactions-tab__select${isPending ? ' transactions-tab__select--changed' : ''}`}
                             value={currentCategory}
                             aria-label={`Category for ${t.Description}`}
@@ -183,7 +195,7 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
                             {categories.map(cat => (
                               <option key={cat.name} value={cat.name}>{cat.displayName}</option>
                             ))}
-                          </select>
+                          </Select>
                         </td>
                       </tr>
                     );

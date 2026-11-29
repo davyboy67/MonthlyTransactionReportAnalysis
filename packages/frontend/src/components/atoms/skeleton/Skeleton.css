@@ -34,17 +34,16 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-4);
-  margin-bottom: var(--space-6);
 }
 
 .skeleton-metric {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
-  background-color: var(--surface-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  min-height: var(--stat-pill-min-height);
+  padding: var(--space-6);
+  background-color: var(--surface-pill);
+  border-radius: var(--radius-xl);
 }
 
 .skeleton-chart {
@@ -52,9 +51,6 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-8);
-  background-color: var(--surface-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
 }
 
 .skeleton-table {
@@ -84,5 +80,9 @@
 @media (max-width: 640px) {
   .skeleton-metrics {
     grid-template-columns: 1fr;
+  }
+
+  .skeleton-metric {
+    min-height: 0;
   }
 }

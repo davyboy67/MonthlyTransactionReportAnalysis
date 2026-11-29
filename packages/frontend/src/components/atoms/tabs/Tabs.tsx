@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import "./Tabs.css";
 
 interface Tab<T extends string> {
@@ -14,6 +14,26 @@ interface TabsProps<T extends string> {
 
 export function Tabs<T extends string>({ tabs, activeTab, onTabChange }: TabsProps<T>) {
   const listRef = useRef<HTMLDivElement>(null);
+
+  // Positions the underline under the active tab; re-measured on resize and
+  // once web fonts load, since both change the tab widths.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const place = () => {
+      const active = list.querySelector<HTMLElement>(".tabs__tab--active");
+      if (!active) return;
+      list.style.setProperty("--indicator-x", `${active.offsetLeft}px`);
+      list.style.setProperty("--indicator-w", `${active.offsetWidth}px`);
+    };
+    place();
+    list
+      .querySelector(".tabs__tab--active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const observer = new ResizeObserver(place);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [activeTab]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];

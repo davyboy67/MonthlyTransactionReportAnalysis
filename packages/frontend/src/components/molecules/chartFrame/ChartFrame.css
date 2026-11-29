@@ -1,0 +1,6 @@
+/* ChartContainer defaults to a 16:9 box; the frame sets the height instead. */
+.chart-frame__canvas {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}

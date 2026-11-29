@@ -8,18 +8,19 @@
   padding: var(--space-4);
   background: var(--overlay-scrim);
   overscroll-behavior: contain;
+  animation: fade-in var(--dur-base) var(--ease-standard);
 }
 
 .modal-panel {
   width: min(26rem, 100%);
   padding: var(--space-6);
   box-shadow: var(--shadow-modal);
+  animation: pop-in var(--dur-enter) var(--ease-out);
 }
 
 .modal-title {
   margin: 0 0 var(--space-4);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-xl);
   color: var(--text-primary);
 }
 
@@ -37,14 +38,6 @@
   width: 4.5rem;
   padding: var(--space-2) var(--space-3);
   text-align: center;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
-  color: var(--text-primary);
-}
-
-.modal-field select {
-  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);

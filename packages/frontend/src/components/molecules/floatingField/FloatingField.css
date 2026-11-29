@@ -1,0 +1,61 @@
+.floating-field {
+  position: relative;
+}
+
+.floating-field__input {
+  width: 100%;
+  height: var(--field-height);
+  padding: 1.4rem var(--space-4) 0.45rem;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.floating-field--trailing .floating-field__input {
+  padding-right: 5rem;
+}
+
+.floating-field__input:hover {
+  border-color: var(--text-tertiary);
+}
+
+.floating-field__input:focus {
+  outline: none;
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 3px var(--field-focus-ring);
+}
+
+.floating-field__label {
+  position: absolute;
+  left: calc(var(--space-4) + 1px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--text-base);
+  color: var(--text-tertiary);
+  pointer-events: none;
+  transform-origin: left center;
+  transition:
+    top var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-standard);
+}
+
+.floating-field__input:focus + .floating-field__label,
+.floating-field__input:not(:placeholder-shown) + .floating-field__label,
+.floating-field__input:-webkit-autofill + .floating-field__label {
+  top: 0.95rem;
+  transform: translateY(-50%) scale(0.8);
+  color: var(--text-secondary);
+}
+
+.floating-field__trailing {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+}

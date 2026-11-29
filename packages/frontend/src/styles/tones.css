@@ -1,0 +1,29 @@
+/*
+ * The one place a meaning maps to its colours. A component sets data-tone and
+ * reads --tone (text, strokes, fills), --tone-soft (backgrounds) and
+ * --tone-border.
+ */
+
+[data-tone='income'] {
+  --tone: var(--data-income);
+  --tone-soft: var(--data-income-soft);
+  --tone-border: var(--data-income-softborder);
+}
+
+[data-tone='expenses'] {
+  --tone: var(--data-expenses);
+  --tone-soft: var(--data-expenses-soft);
+  --tone-border: var(--data-expenses-softborder);
+}
+
+[data-tone='savings'] {
+  --tone: var(--data-savings);
+  --tone-soft: var(--data-savings-soft);
+  --tone-border: var(--data-savings-softborder);
+}
+
+[data-tone='warning'] {
+  --tone: var(--data-warning);
+  --tone-soft: var(--data-warning-soft);
+  --tone-border: var(--data-warning-softborder);
+}

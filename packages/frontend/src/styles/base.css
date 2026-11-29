@@ -14,6 +14,8 @@ body {
   min-width: 320px;
   min-height: 100dvh; /* vh ignores the iOS Safari address bar */
   background-color: var(--surface-page);
+  background-image: var(--bg-gradient);
+  background-repeat: no-repeat;
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--text-base);
@@ -39,9 +41,9 @@ h5,
 h6 {
   margin: 0;
   color: var(--text-primary);
-  font-weight: var(--weight-semibold);
+  font-family: var(--font-serif);
+  font-weight: var(--weight-regular);
   line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
   text-wrap: balance;
 }
 
@@ -162,10 +164,71 @@ a {
     transition:
       opacity var(--dur-slow) var(--ease-out),
       transform var(--dur-slow) var(--ease-out);
+    transition-delay: calc(var(--reveal-index, 0) * var(--stagger-step));
   }
 
   [data-reveal][data-revealed='true'] {
     opacity: 1;
     transform: none;
+  }
+
+  /* An animation, not a transition: a lingering transition-delay would also
+     delay the item's own hover transitions after it has appeared. */
+  [data-reveal]:not([data-revealed='true']) .reveal-item {
+    opacity: 0;
+  }
+
+  [data-reveal][data-revealed='true'] .reveal-item {
+    animation: rise-in var(--dur-slow) var(--ease-out) both;
+    animation-delay: calc(var(--reveal-index, 0) * var(--stagger-step) + var(--dur-fast));
+  }
+
+  button[data-pressed] {
+    animation: press-ring var(--dur-emphasis) var(--ease-out);
+  }
+}
+
+/* Nothing scrolls into view on paper, and a running animation prints half-drawn. */
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  [data-reveal],
+  .reveal-item {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+@keyframes press-ring {
+  from {
+    box-shadow: 0 0 0 0 var(--press-ring);
+  }
+  to {
+    box-shadow: 0 0 0 7px transparent;
   }
 }

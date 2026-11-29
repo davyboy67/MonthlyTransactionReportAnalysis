@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiClient, isValidEmail, MAX_EMAIL_LENGTH, toApiError } from '@transaction-report/shared';
+import { Button } from '../../atoms/button/Button';
 import './ChangeEmailForm.css';
 
 interface ChangeEmailFormProps {
@@ -67,16 +68,15 @@ export function ChangeEmailForm({ onSent, onCancel, cancelLabel }: ChangeEmailFo
       )}
 
       <div className="change-email-form__actions">
-        <button type="button" className="tab-ghost-btn" onClick={onCancel} disabled={sending}>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={sending}>
           {cancelLabel}
-        </button>
-        <button
+        </Button>
+        <Button
           type="submit"
-          className="tab-primary-btn"
           disabled={sending || !newEmail.trim() || !password}
         >
           {sending ? 'Sending…' : 'Send confirmation link'}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -23,12 +23,3 @@
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }
-
-.delete-account__confirm {
-  --accent: var(--data-expenses);
-  --accent-hover: var(--data-expenses);
-}
-
-.delete-account__confirm:hover:not(:disabled) {
-  opacity: 0.88;
-}

@@ -128,6 +128,11 @@ Currency context is ZAR. Now multi-user via login.
 - **Routes mount twice** — `/api/v1` (local) and `/:stage/api/v1` (API Gateway stage path). Update both.
 - **Protected routes go behind the `authenticate` middleware**; public ones (login, registration, reactivation) don't.
 - **Frontend uses `verbatimModuleSyntax`** — use `import type` for type-only imports.
+- **Frontend styling is plain CSS on `styles/tokens.css`, light only** (Libre Caslon Text headings,
+  Inter body). Reuse the atoms and molecules before writing new ones (list in `PROJECT_CONTEXT.md`
+  §7); a new chart is a `ChartCard` + `ChartFrame` using `chartDefaults.ts`. Never hardcode a
+  colour, duration or size a token covers; colour by meaning with `data-tone` (`styles/tones.css`).
+  Tailwind exists only for shadcn components in `src/components/ui` (no preflight).
 - **`shared` compiles with Node libs (no DOM)** — reach browser globals via the `globalScope` shim in `apiClient.ts`.
 - Layering: thin route → service (business logic) → repository (TypeORM). Thread `userId` explicitly.
 - **Email goes through Amazon SES** (`eu-central-1`, IAM role, no password). The Lambda role's

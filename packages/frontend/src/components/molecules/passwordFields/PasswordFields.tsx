@@ -1,4 +1,7 @@
 import { PASSWORD_RULES, passwordsMatch } from '@transaction-report/shared';
+import { IconCheck, IconPoint } from '@tabler/icons-react';
+import { Icon } from '../../atoms/icon/Icon';
+import { FloatingField } from '../floatingField/FloatingField';
 import './PasswordFields.css';
 
 interface PasswordFieldsProps {
@@ -23,33 +26,27 @@ export function PasswordFields({
 
   return (
     <>
-      <label className="auth-card__label">
-        Password
-        <input
-          type="password"
-          className="auth-card__input"
-          value={password}
-          onChange={e => onPasswordChange(e.target.value)}
-          autoComplete="new-password"
-          autoFocus
-        />
-      </label>
+      <FloatingField
+        label="Password"
+        type="password"
+        value={password}
+        onChange={e => onPasswordChange(e.target.value)}
+        autoComplete="new-password"
+        autoFocus
+      />
 
-      <label className="auth-card__label">
-        Confirm password
-        <input
-          type="password"
-          className="auth-card__input"
-          value={confirm}
-          onChange={e => onConfirmChange(e.target.value)}
-          autoComplete="new-password"
-        />
-      </label>
+      <FloatingField
+        label="Confirm password"
+        type="password"
+        value={confirm}
+        onChange={e => onConfirmChange(e.target.value)}
+        autoComplete="new-password"
+      />
 
       <ul className="password-fields__checklist" aria-label="Password requirements">
         {checklist.map(({ label, met }) => (
           <li key={label} className={met ? 'password-fields__rule--met' : undefined}>
-            <span aria-hidden="true">{met ? '✓' : '•'}</span> {label}
+            <Icon icon={met ? IconCheck : IconPoint} size={14} /> {label}
             <span className="visually-hidden">{met ? ' (done)' : ' (not yet)'}</span>
           </li>
         ))}

@@ -42,7 +42,7 @@ const DRIVER_INDENT = 12;
 
 // A PDF page is white, so the light theme is the correct one here whatever the
 // user has selected in the app.
-const T = THEME.light;
+const T = THEME;
 const COLOR = {
   dark: T.textPrimary,
   muted: T.textSecondary,
@@ -366,7 +366,7 @@ function drawSpendingCategories(doc: Doc, insights: MonthlyInsights): void {
     items: categories.map(c => ({
       label: c.name,
       value: c.amount,
-      color: categoryColor(c.name, 'light'),
+      color: categoryColor(c.name),
     })),
   };
   sectionHeading(doc, 'Where your money went', 'Your biggest spending categories this month', chartHeight(config));

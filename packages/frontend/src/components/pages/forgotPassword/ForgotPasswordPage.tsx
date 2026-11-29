@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiClient, isValidEmail, MAX_EMAIL_LENGTH, toApiError } from '@transaction-report/shared';
-import { Surface } from '../../atoms/surface/Surface';
+import { AuthShell } from '../../molecules/authShell/AuthShell';
+import { Button } from '../../atoms/button/Button';
+import { FloatingField } from '../../molecules/floatingField/FloatingField';
 
 interface ForgotPasswordPageProps {
   onBack: () => void;
@@ -35,65 +37,59 @@ export function ForgotPasswordPage({ onBack, backLabel }: ForgotPasswordPageProp
 
   if (sentMessage) {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Check your email</h1>
-          <p className="auth-card__subtitle">{sentMessage} The link expires in 1 hour.</p>
+      <AuthShell>
+        <h1 className="auth-card__title">Check your email</h1>
+        <p className="auth-card__subtitle">{sentMessage} The link expires in 1 hour.</p>
 
-          <button type="button" className="tab-primary-btn auth-card__submit" onClick={onBack}>
-            {backLabel}
-          </button>
-        </Surface>
-      </main>
+        <Button type="button" className="auth-card__submit" onClick={onBack}>
+          {backLabel}
+        </Button>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="auth-page">
-      <Surface className="auth-card">
-        <h1 className="auth-card__title">Forgot your password?</h1>
-        <p className="auth-card__subtitle">Enter your email and we'll send you a reset link.</p>
+    <AuthShell>
+      <h1 className="auth-card__title">Forgot your password?</h1>
+      <p className="auth-card__subtitle">Enter your email and we'll send you a reset link.</p>
 
-        <form className="auth-card__form" onSubmit={handleSubmit} noValidate>
-          <label className="auth-card__label">
-            Email
-            <input
-              type="email"
-              spellCheck={false}
-              autoCapitalize="none"
-              className="auth-card__input"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              autoComplete="email"
-              maxLength={MAX_EMAIL_LENGTH}
-              autoFocus
-            />
-          </label>
+      <form className="auth-card__form" onSubmit={handleSubmit} noValidate>
+        <FloatingField
+          label="Email"
+          type="email"
+          spellCheck={false}
+          autoCapitalize="none"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+          autoComplete="email"
+          maxLength={MAX_EMAIL_LENGTH}
+          autoFocus
+        />
 
-          {error && (
-            <div className="tab-error-text" role="alert">
-              {error}
-            </div>
-          )}
+        {error && (
+          <div className="tab-error-text" role="alert">
+            {error}
+          </div>
+        )}
 
-          <button
-            type="submit"
-            className="tab-primary-btn auth-card__submit"
-            disabled={submitting || !email.trim()}
-          >
-            {submitting ? 'Sending…' : 'Send reset link'}
-          </button>
+        <Button
+          type="submit"
+          className="auth-card__submit"
+          disabled={submitting || !email.trim()}
+        >
+          {submitting ? 'Sending…' : 'Send reset link'}
+        </Button>
 
-          <button
-            type="button"
-            className="tab-ghost-btn auth-card__submit"
-            onClick={onBack}
-            disabled={submitting}
-          >
-            {backLabel}
-          </button>
-        </form>
-      </Surface>
-    </main>
+        <Button
+          type="button"
+          variant="ghost"
+          className="auth-card__submit"
+          onClick={onBack}
+          disabled={submitting}
+        >
+          {backLabel}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

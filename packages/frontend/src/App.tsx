@@ -8,7 +8,7 @@ import { ForgotPasswordPage } from './components/pages/forgotPassword/ForgotPass
 import { ResetPasswordPage } from './components/pages/resetPassword/ResetPasswordPage';
 import { ConfirmEmailPage } from './components/pages/confirmEmail/ConfirmEmailPage';
 import { EmailNotVerifiedPage } from './components/pages/emailNotVerified/EmailNotVerifiedPage';
-import { Surface } from './components/atoms/surface/Surface';
+import { AuthShell } from './components/molecules/authShell/AuthShell';
 
 type AuthScreen = 'login' | 'register' | 'forgot';
 
@@ -148,11 +148,9 @@ function App() {
 
   if (!profile && !profileFailed) {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <p className="auth-card__subtitle">Loading your account…</p>
-        </Surface>
-      </main>
+      <AuthShell>
+        <p className="auth-card__subtitle">Loading your account…</p>
+      </AuthShell>
     );
   }
 

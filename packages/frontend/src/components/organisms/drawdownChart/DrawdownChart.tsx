@@ -1,20 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ReferenceLine,
-} from 'recharts';
+import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts';
 import {
   apiClient,
   formatDayMonth,
   formatPercent,
   formatZar,
-  formatZarCompact,
   getDrawdown,
   payDateInMonth,
 } from '@transaction-report/shared';
@@ -24,9 +14,23 @@ import type {
   DrawdownPoint,
   IReportAnalysis,
 } from '@transaction-report/shared';
-import { Surface } from '../../atoms/surface/Surface';
-import { useChartTheme } from '../../../theme/useTheme';
+import { ChartTooltip, type ChartConfig } from '@/components/ui/chart';
+import { ChartCard } from '../../molecules/chartCard/ChartCard';
+import { ChartFrame } from '../../molecules/chartFrame/ChartFrame';
+import { AreaGradient } from '../../molecules/chartFrame/AreaGradient';
+import {
+  AXIS_PROPS,
+  CHART_MARGIN,
+  REFERENCE_LABEL_STYLE,
+  REFERENCE_LINE_PROPS,
+  seriesAnimation,
+} from '../../molecules/chartFrame/chartDefaults';
+import { useSvgId } from '../../../hooks/useSvgId';
 import './DrawdownChart.css';
+
+const chartConfig = {
+  remaining: { label: 'Income left', color: 'var(--chart-1)' },
+} satisfies ChartConfig;
 
 interface DrawdownChartProps {
   report: IReportAnalysis;
@@ -50,8 +54,8 @@ function describeMilestone(milestone: DrawdownMilestone): string {
 }
 
 export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
-  const chart = useChartTheme();
   const [payDays, setPayDays] = useState<CyclePayDays | null>(null);
+  const fillId = useSvgId('drawdown-fill');
 
   useEffect(() => {
     let cancelled = false;
@@ -78,8 +82,10 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
   if (points.length === 0) return null;
 
   const halfway = points.find(p => p.milestones.some(m => m.kind === 'halfway'));
+  const lastKnown = points.filter(p => p.remaining !== null).at(-1);
+  const left = lastKnown?.remaining ?? 0;
   const chartSummary = [
-    `Line chart of income left from ${points[0].label} to ${points[points.length - 1].label}`,
+    `Area chart of income left from ${points[0].label} to ${points[points.length - 1].label}`,
     ...points.flatMap(p => p.milestones.map(m => `${describeMilestone(m)} on ${p.label}`)),
   ].join('. ');
 
@@ -90,9 +96,9 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
     }
     const kinds = new Set(point.milestones.map(m => m.kind));
     const dotFill = kinds.has('spent')
-      ? chart.series.expenses
+      ? 'var(--color-remaining)'
       : kinds.has('halfway')
-        ? chart.axis
+        ? REFERENCE_LINE_PROPS.stroke
         : null;
     return (
       <g key={`dot-${index}`}>
@@ -102,8 +108,9 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
             cx={cx}
             cy={cy}
             r={dotFill ? 9 : 5}
-            fill="none"
-            stroke={chart.series.income}
+            fill="var(--surface-card)"
+            fillOpacity={dotFill ? 0 : 1}
+            stroke="var(--color-remaining)"
             strokeWidth={2}
           />
         )}
@@ -112,68 +119,77 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
   };
 
   return (
-    <Surface className="chart-card">
-      <h2 className="chart-card__title">Income drawdown</h2>
-      <p className="chart-card__desc">
-        Income left as money comes in and spending and savings go out between pay days
-      </p>
-      <div role="img" aria-label={`${chartSummary}.`}>
-        <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={points} margin={{ top: 20, right: 16, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
-            <XAxis dataKey="label" tick={chart.axisTick} stroke={chart.axis} minTickGap={16} />
-            <YAxis
-              tickFormatter={formatZarCompact}
-              tick={chart.axisTick}
-              stroke={chart.axis}
-              domain={[
-                (dataMin: number) => Math.min(0, dataMin),
-                (dataMax: number) => Math.max(dataMax, report.TotalIncome),
-              ]}
-            />
-            <Tooltip
-              cursor={{ stroke: chart.cursorLine, strokeWidth: 1 }}
-              content={({ active, payload }) => {
-                const point = payload?.[0]?.payload as ChartPoint | undefined;
-                if (!active || !point || point.spent === null || point.remaining === null) {
-                  return null;
-                }
-                return (
-                  <div className="drawdown-tooltip" style={chart.tooltipStyle}>
-                    <p className="drawdown-tooltip__date" style={chart.tooltipLabelStyle}>
-                      {point.label}
+    <ChartCard
+      title="Income drawdown"
+      description="Income left as money comes in and spending and savings go out between pay days"
+      takeaway={
+        lastKnown && {
+          headline:
+            left >= 0
+              ? `${formatZar(left, 0)} of income left on ${lastKnown.label}`
+              : `${formatZar(-left, 0)} overspent by ${lastKnown.label}`,
+          note: `Pay cycle ${points[0].label} – ${points[points.length - 1].label}`,
+        }
+      }
+    >
+      <ChartFrame label={`${chartSummary}.`} height={280} config={chartConfig}>
+        <AreaChart data={points} margin={{ ...CHART_MARGIN, top: 24 }}>
+          <AreaGradient id={fillId} color="var(--color-remaining)" />
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="label" minTickGap={24} {...AXIS_PROPS} />
+          <YAxis
+            hide
+            domain={[
+              (dataMin: number) => Math.min(0, dataMin),
+              (dataMax: number) => Math.max(dataMax, report.TotalIncome),
+            ]}
+          />
+          <ChartTooltip
+            content={({ active, payload }) => {
+              const point = payload?.[0]?.payload as ChartPoint | undefined;
+              if (!active || !point || point.spent === null || point.remaining === null) {
+                return null;
+              }
+              return (
+                <div className="drawdown-tooltip">
+                  <p className="drawdown-tooltip__date">{point.label}</p>
+                  <p className="drawdown-tooltip__row">
+                    <span>Spent so far</span>
+                    <span>{formatZar(point.spent)}</span>
+                  </p>
+                  <p className="drawdown-tooltip__row">
+                    <span>Income left</span>
+                    <span>{formatZar(point.remaining)}</span>
+                  </p>
+                  {point.milestones.map((m, i) => (
+                    <p key={`${m.kind}-${i}`} className="drawdown-tooltip__milestone">
+                      {describeMilestone(m)}
                     </p>
-                    <p>Spent so far: {formatZar(point.spent)}</p>
-                    <p>Income left: {formatZar(point.remaining)}</p>
-                    {point.milestones.map((m, i) => (
-                      <p key={`${m.kind}-${i}`} className="drawdown-tooltip__milestone">
-                        {describeMilestone(m)}
-                      </p>
-                    ))}
-                  </div>
-                );
-              }}
+                  ))}
+                </div>
+              );
+            }}
+          />
+          <ReferenceLine y={0} stroke={REFERENCE_LINE_PROPS.stroke} />
+          {halfway && (
+            <ReferenceLine
+              x={halfway.label}
+              {...REFERENCE_LINE_PROPS}
+              label={{ value: 'Halfway', position: 'top', ...REFERENCE_LABEL_STYLE }}
             />
-            <ReferenceLine y={0} stroke={chart.axis} />
-            {halfway && (
-              <ReferenceLine
-                x={halfway.label}
-                stroke={chart.axis}
-                strokeDasharray="4 4"
-                label={{ value: 'Halfway', fontSize: 10, fill: chart.axis, position: 'top' }}
-              />
-            )}
-            <Line
-              type="monotone"
-              dataKey="remaining"
-              stroke={chart.series.income}
-              strokeWidth={2}
-              dot={renderDot}
-              activeDot={{ r: 4 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-    </Surface>
+          )}
+          <Area
+            type="monotone"
+            dataKey="remaining"
+            stroke="var(--color-remaining)"
+            strokeWidth={2}
+            fill={`url(#${fillId})`}
+            dot={renderDot}
+            activeDot={{ r: 4 }}
+            {...seriesAnimation()}
+          />
+        </AreaChart>
+      </ChartFrame>
+    </ChartCard>
   );
 }

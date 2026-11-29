@@ -1,5 +1,15 @@
+/* Matches the shadcn ChartTooltipContent look; this chart needs extra rows. */
 .drawdown-tooltip {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 11rem;
   padding: var(--space-2) var(--space-3);
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
 }
 
 .drawdown-tooltip p {
@@ -8,10 +18,21 @@
 }
 
 .drawdown-tooltip__date {
-  margin-bottom: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+
+.drawdown-tooltip__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.drawdown-tooltip__row span:first-child {
+  color: var(--text-tertiary);
 }
 
 .drawdown-tooltip__milestone {
-  margin-top: var(--space-1);
-  font-weight: var(--weight-semibold);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-hairline);
+  font-weight: var(--weight-medium);
 }

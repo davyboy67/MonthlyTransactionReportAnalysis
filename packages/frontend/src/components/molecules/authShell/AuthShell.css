@@ -1,0 +1,76 @@
+/* The photo is 768 x 1376 (portrait). On tall screens it is capped and cropped,
+   so the card always keeps more than half the width. */
+.auth-page {
+  --auth-photo-width: min(calc(100dvh * 768 / 1376), 45vw);
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-20) var(--space-6) var(--space-10);
+  background: var(--auth-backdrop);
+}
+
+/* Fixed, so the photo stays put when a long form scrolls. */
+.auth-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url('../../../assets/budgetwise_login.jpg') center / cover no-repeat;
+}
+
+.auth-page__wordmark {
+  position: absolute;
+  top: var(--space-6);
+  left: var(--space-8);
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  line-height: 1;
+  color: var(--text-on-accent);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 36rem;
+  padding: var(--space-12) var(--space-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: none;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-modal);
+  animation: pop-in var(--dur-emphasis) var(--ease-out);
+}
+
+/* Wide screens: the photo keeps its own proportions at full height on the
+   right and fades into the dark fill; the card centres in the space left. */
+@media (min-width: 1024px) {
+  .auth-page {
+    padding-right: calc(var(--auth-photo-width) + var(--space-6));
+  }
+
+  .auth-page::before {
+    left: auto;
+    width: var(--auth-photo-width);
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.55) 22%, black 48%);
+    mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.55) 22%, black 48%);
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-page {
+    padding: var(--space-20) var(--space-4) var(--space-8);
+  }
+
+  .auth-page__wordmark {
+    left: var(--space-5);
+  }
+
+  .auth-card {
+    padding: var(--space-8) var(--space-6);
+  }
+}

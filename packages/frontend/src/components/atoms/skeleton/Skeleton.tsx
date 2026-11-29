@@ -1,3 +1,4 @@
+import { Surface } from '../surface/Surface';
 import './Skeleton.css';
 
 interface SkeletonProps {
@@ -31,11 +32,11 @@ export function MetricRowSkeleton() {
 
 export function ChartSkeleton({ height = '280px' }: { height?: string }) {
   return (
-    <div className="skeleton-chart" role="status" aria-label="Loading chart">
+    <Surface className="skeleton-chart" role="status" aria-label="Loading chart">
       <Skeleton width="35%" height="1.05rem" />
       <Skeleton width="55%" height="0.8rem" />
       <Skeleton width="100%" height={height} className="skeleton--block" />
-    </div>
+    </Surface>
   );
 }
 

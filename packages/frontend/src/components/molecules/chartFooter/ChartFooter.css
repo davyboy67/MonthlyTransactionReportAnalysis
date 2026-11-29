@@ -1,0 +1,23 @@
+.chart-footer {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.chart-footer p {
+  margin: 0;
+}
+
+.chart-footer__headline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.chart-footer__note {
+  color: var(--text-tertiary);
+}

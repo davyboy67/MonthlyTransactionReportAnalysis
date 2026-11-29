@@ -1,0 +1,21 @@
+.info-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-block: -0.25rem;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  vertical-align: middle;
+  cursor: help;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.info-tip:hover {
+  color: var(--text-primary);
+}

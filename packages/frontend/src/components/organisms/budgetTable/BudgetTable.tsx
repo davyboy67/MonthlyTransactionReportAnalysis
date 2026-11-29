@@ -1,6 +1,8 @@
 import type { CategoryDefinition, IBudgetCategory } from "@transaction-report/shared";
 import { categoryDisplayName, formatZar } from "@transaction-report/shared";
 import { BudgetCategoryRow } from "../../molecules/budgetCategoryRow/BudgetCategoryRow";
+import { Surface } from "../../atoms/surface/Surface";
+import { InfoTip } from "../../molecules/infoTip/InfoTip";
 import "./BudgetTable.css";
 
 interface BudgetTableProps {
@@ -24,14 +26,19 @@ export function BudgetTable({
     : undefined;
 
   return (
-    <div className="budget-table-wrap">
+    <Surface className="budget-table-wrap" reveal>
       <table className="budget-table">
         <thead>
           <tr className="budget-table__head-row">
             <th className="budget-table__th budget-table__th--name">Category</th>
             <th className="budget-table__th budget-table__th--budget">Budget (R)</th>
             <th className="budget-table__th budget-table__th--actual">Actual</th>
-            <th className="budget-table__th budget-table__th--diff">Difference</th>
+            <th className="budget-table__th budget-table__th--diff">
+              Difference
+              <InfoTip topic="Difference">
+                Budget minus what you spent. A plus means you are under budget, a minus that you are over.
+              </InfoTip>
+            </th>
             <th className="budget-table__th budget-table__th--bar">Progress</th>
           </tr>
         </thead>
@@ -52,16 +59,16 @@ export function BudgetTable({
         <tfoot>
           <tr className="budget-table__totals-row">
             <td className="budget-table__total-label">Total</td>
-            <td className="budget-table__total-value">
+            <td className="budget-table__total-value budget-table__total-value--budget">
               {formatZar(totalBudgeted)}
             </td>
             <td className="budget-table__total-value">
               {totalActual !== undefined ? formatZar(totalActual) : "No data"}
             </td>
-            <td colSpan={2} />
+            <td colSpan={2} className="budget-table__total-spacer" />
           </tr>
         </tfoot>
       </table>
-    </div>
+    </Surface>
   );
 }

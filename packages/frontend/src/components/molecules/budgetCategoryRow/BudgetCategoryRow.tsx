@@ -1,5 +1,7 @@
 import { formatZar } from "@transaction-report/shared";
-import { Warning } from "@phosphor-icons/react";
+import { IconAlertTriangleFilled } from "@tabler/icons-react";
+import { Icon } from "../../atoms/icon/Icon";
+import { Badge } from "../../atoms/badge/Badge";
 import { ProgressBar } from "../../atoms/progressBar/ProgressBar";
 import "./BudgetCategoryRow.css";
 
@@ -45,11 +47,20 @@ export function BudgetCategoryRow({
         />
       </td>
 
-      <td className="budget-row__actual">
+      <td className="budget-row__actual" data-tone={isOver ? "expenses" : undefined}>
+        {isOver && (
+          <span className="budget-row__actual-flag">
+            <Icon icon={IconAlertTriangleFilled} size={13} />
+            <span className="visually-hidden">Over budget:</span>
+          </span>
+        )}
         {hasActual ? formatZar(actual!) : <span className="budget-row__no-data">No data</span>}
       </td>
 
-      <td className={`budget-row__diff${isOver ? " budget-row__diff--over" : diff !== undefined ? " budget-row__diff--under" : ""}`}>
+      <td
+        className="budget-row__diff"
+        data-tone={isOver ? "expenses" : diff !== undefined ? "income" : undefined}
+      >
         {diff !== undefined
           ? `${diff >= 0 ? "+" : "-"}${formatZar(Math.abs(diff))}`
           : <span className="budget-row__no-data">No data</span>}
@@ -63,10 +74,10 @@ export function BudgetCategoryRow({
                 nothing else. Green and red at these luminances converge under
                 deuteranopia, so the state needs a non-colour channel too. */}
             {isOver && (
-              <span className="budget-row__over-pill">
-                <Warning size={12} weight="fill" aria-hidden="true" />
+              <Badge tone="expenses" className="budget-row__over-pill">
+                <Icon icon={IconAlertTriangleFilled} size={13} />
                 Over
-              </span>
+              </Badge>
             )}
           </div>
         ) : (

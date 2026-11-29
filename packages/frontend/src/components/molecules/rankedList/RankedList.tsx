@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { formatZar, formatPercent, formatDayMonth } from '@transaction-report/shared';
 import { Surface } from '../../atoms/surface/Surface';
+import { Tooltip } from '../../atoms/tooltip/Tooltip';
+import { useReveal } from '../../../hooks/useReveal';
+import type { Tone } from '../../../styles/tone';
 import './RankedList.css';
 
 /**
@@ -33,23 +36,25 @@ export interface RankedListItem {
 interface RankedListProps {
   title: string;
   subtitle: string;
-  accent: 'income' | 'savings';
+  accent: Tone;
   items: RankedListItem[];
 }
 
-function RankedCard({ item, rank, accent }: { item: RankedListItem; rank: number; accent: string }) {
+function RankedCard({ item, rank, accent }: { item: RankedListItem; rank: number; accent: Tone }) {
   const [expanded, setExpanded] = useState(false);
   const hasMore = item.allRows.length > item.visibleRows.length;
   const rows = expanded ? item.allRows : item.visibleRows;
 
   return (
-    <Surface className="ranked-card" as="li">
+    <Surface className="ranked-card reveal-item" as="li" revealIndex={rank - 1}>
       <div className="ranked-card__header">
         <span className="ranked-card__rank" aria-hidden="true">
           {String(rank).padStart(2, '0')}
         </span>
         <div className="ranked-card__info">
-          <span className="ranked-card__name">{item.name}</span>
+          <Tooltip content={item.name} onlyWhenTruncated>
+            <span className="ranked-card__name">{item.name}</span>
+          </Tooltip>
           <span className="ranked-card__count">{item.countLabel}</span>
         </div>
         <div className="ranked-card__amounts">
@@ -61,7 +66,8 @@ function RankedCard({ item, rank, accent }: { item: RankedListItem; rank: number
       </div>
 
       <div
-        className={`ranked-card__progress ranked-card__progress--${accent}`}
+        className="ranked-card__progress"
+        data-tone={accent}
         role="progressbar"
         aria-valuenow={Math.round(item.percent)}
         aria-valuemin={0}
@@ -77,7 +83,9 @@ function RankedCard({ item, rank, accent }: { item: RankedListItem; rank: number
       <div className="ranked-card__rows">
         {rows.map(row => (
           <div key={row.key} className="ranked-card__row">
-            <span className="ranked-card__row-label">{row.label}</span>
+            <Tooltip content={row.label} onlyWhenTruncated>
+              <span className="ranked-card__row-label">{row.label}</span>
+            </Tooltip>
             <span className="ranked-card__row-date">{formatDayMonth(row.date)}</span>
             <span className="ranked-card__row-amount">{formatZar(row.amount)}</span>
           </div>
@@ -99,10 +107,12 @@ function RankedCard({ item, rank, accent }: { item: RankedListItem; rank: number
 }
 
 export function RankedList({ title, subtitle, accent, items }: RankedListProps) {
+  const { ref } = useReveal<HTMLElement>();
+
   if (items.length === 0) return null;
 
   return (
-    <section className="ranked-list">
+    <section className="ranked-list" ref={ref} data-reveal>
       <div className="ranked-list__header">
         <h2 className="ranked-list__title">{title}</h2>
         <p className="ranked-list__subtitle">{subtitle}</p>

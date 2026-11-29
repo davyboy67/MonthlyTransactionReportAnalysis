@@ -7,9 +7,6 @@
 .trend-tab__loading,
 .trend-tab__error,
 .trend-tab__empty {
-  background-color: var(--surface-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
   padding: var(--space-4) var(--space-4);
   text-align: center;
   color: var(--text-secondary);
@@ -20,39 +17,3 @@
   color: var(--data-expenses);
 }
 
-.trend-tab__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-6);
-}
-
-.trend-card {
-  padding: var(--space-6);
-}
-
-.trend-card--full {
-  grid-column: 1 / -1;
-}
-
-.trend-card__title {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  color: var(--text-primary);
-  margin: 0 0 var(--space-4);
-}
-
-.trend-card__desc {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  margin: 0 0 var(--space-4);
-}
-
-@media (max-width: 1024px) {
-  .trend-tab__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .trend-card--full {
-    grid-column: auto;
-  }
-}

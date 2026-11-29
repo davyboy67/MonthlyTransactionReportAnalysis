@@ -1,4 +1,4 @@
-import { THEME, type ThemeName } from './tokens';
+import { THEME } from './tokens';
 
 /**
  * Stable colour assignment for transaction categories.
@@ -8,7 +8,7 @@ import { THEME, type ThemeName } from './tokens';
  *
  * Keys are the `category.name` values seeded in
  * `packages/backend/src/database/migrations/004_create_reference_tables.sql`.
- * Indices point into `THEME[theme].palette`.
+ * Indices point into `THEME.palette`.
  *
  * 15 categories over 8 hues means collisions are unavoidable, so the
  * assignment is ordered by how likely a category is to appear in the Top-5
@@ -65,10 +65,9 @@ export function categoryColorIndex(categoryName: string): number {
     : undefined;
   return typeof mapped === 'number'
     ? mapped
-    : hashToIndex(categoryName, THEME.light.palette.length);
+    : hashToIndex(categoryName, THEME.palette.length);
 }
 
-export function categoryColor(categoryName: string, theme: ThemeName): string {
-  const palette = THEME[theme].palette;
-  return palette[categoryColorIndex(categoryName) % palette.length];
+export function categoryColor(categoryName: string): string {
+  return THEME.palette[categoryColorIndex(categoryName) % THEME.palette.length];
 }

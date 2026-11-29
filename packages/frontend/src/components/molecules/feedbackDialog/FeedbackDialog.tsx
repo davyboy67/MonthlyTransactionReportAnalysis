@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { apiClient, MAX_FEEDBACK_LENGTH, toApiError } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
 import { showToast } from '../../atoms/toast/toastStore';
+import { Button } from '../../atoms/button/Button';
 import './FeedbackDialog.css';
 
 const SEND_FAILED = "Couldn't send your feedback. Please try again later.";
@@ -63,16 +64,15 @@ export function FeedbackDialog({ onClose, returnFocusTo }: FeedbackDialogProps) 
       )}
 
       <div className="modal-actions">
-        <button className="tab-ghost-btn" onClick={onClose} disabled={sending}>
+        <Button variant="ghost" onClick={onClose} disabled={sending}>
           Cancel
-        </button>
-        <button
-          className="tab-primary-btn"
+        </Button>
+        <Button
           onClick={handleSubmit}
           disabled={!message.trim() || sending}
         >
           {sending ? 'Sending…' : 'Submit'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

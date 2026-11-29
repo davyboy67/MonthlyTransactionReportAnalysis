@@ -46,7 +46,7 @@ export async function sendFeedbackEmail(
 }
 
 function accountEmailHtml(firstName: string, content: string, footer: string): string {
-  const t = THEME.light;
+  const t = THEME;
   return `
 <!DOCTYPE html>
 <html>
@@ -60,12 +60,12 @@ function accountEmailHtml(firstName: string, content: string, footer: string): s
 }
 
 function paragraph(html: string, first = false): string {
-  const t = THEME.light;
+  const t = THEME;
   return `<p style="color:${t.textSecondary}${first ? ';margin-top:0' : ''}">${html}</p>`;
 }
 
 function linkButton(link: string, label: string): string {
-  const t = THEME.light;
+  const t = THEME;
   return `<p style="margin:24px 0"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background-color:${t.textPrimary};color:${t.surfacePage};text-decoration:none;border-radius:6px;font-weight:bold">${label}</a></p>`;
 }
 
@@ -157,7 +157,7 @@ export async function sendReportEmail(
 
   // Email clients cannot read CSS custom properties, so the token values are
   // interpolated as literals. Light theme: an email body is a white page.
-  const t = THEME.light;
+  const t = THEME;
 
   const html = `
 <!DOCTYPE html>

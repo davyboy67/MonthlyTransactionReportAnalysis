@@ -10,8 +10,10 @@ import {
   toApiError,
 } from '@transaction-report/shared';
 import type { UserProfile } from '@transaction-report/shared';
-import { Surface } from '../../atoms/surface/Surface';
+import { AuthShell } from '../../molecules/authShell/AuthShell';
 import { PasswordFields } from '../../molecules/passwordFields/PasswordFields';
+import { Button } from '../../atoms/button/Button';
+import { FloatingField } from '../../molecules/floatingField/FloatingField';
 
 interface RegisterPageProps {
   onRegistered: (user: UserProfile) => void;
@@ -88,105 +90,19 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
 
   if (step === 'password') {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Choose a password</h1>
-          <p className="auth-card__subtitle">{email.trim()}</p>
+      <AuthShell>
+        <h1 className="auth-card__title">Choose a password</h1>
+        <p className="auth-card__subtitle">{email.trim()}</p>
 
-          {/* Distinct keys stop React reusing Back as the details step's submit button, which the
-              browser would then submit at the end of the same click. */}
-          <form key="password" className="auth-card__form" onSubmit={handleCreate}>
-            <PasswordFields
-              password={password}
-              confirm={confirm}
-              onPasswordChange={setPassword}
-              onConfirmChange={setConfirm}
-            />
-
-            {error && (
-              <div className="tab-error-text" role="alert">
-                {error}
-              </div>
-            )}
-
-            <button type="submit" className="tab-primary-btn auth-card__submit" disabled={!canCreate}>
-              {submitting ? 'Creating account…' : 'Create account'}
-            </button>
-
-            <button
-              type="button"
-              className="tab-ghost-btn auth-card__submit"
-              onClick={() => {
-                setStep('details');
-                setError(null);
-              }}
-              disabled={submitting}
-            >
-              Back
-            </button>
-          </form>
-        </Surface>
-      </main>
-    );
-  }
-
-  return (
-    <main className="auth-page">
-      <Surface className="auth-card">
-        <h1 className="auth-card__title">Create an account</h1>
-        <p className="auth-card__subtitle">Tell us who you are</p>
-
-        <form key="details" className="auth-card__form" onSubmit={handleNext} noValidate>
-          <label className="auth-card__label">
-            First name
-            <input
-              type="text"
-              className="auth-card__input"
-              value={firstName}
-              onChange={e => setFirstName(e.target.value)}
-              autoComplete="given-name"
-              maxLength={MAX_NAME_LENGTH}
-              autoFocus
-            />
-          </label>
-
-          <label className="auth-card__label">
-            Surname
-            <input
-              type="text"
-              className="auth-card__input"
-              value={lastName}
-              onChange={e => setLastName(e.target.value)}
-              autoComplete="family-name"
-              maxLength={MAX_NAME_LENGTH}
-            />
-          </label>
-
-          <label className="auth-card__label">
-            Email
-            <input
-              type="email"
-              spellCheck={false}
-              autoCapitalize="none"
-              className="auth-card__input"
-              value={email}
-              onChange={e => {
-                setEmail(e.target.value);
-                setEmailTaken(false);
-              }}
-              autoComplete="email"
-              maxLength={MAX_EMAIL_LENGTH}
-            />
-          </label>
-
-          {emailTaken && (
-            <div className="tab-error-text" role="alert">
-              {EMAIL_TAKEN_MESSAGE}.{' '}
-              <button type="button" className="auth-card__link" onClick={onCancel}>
-                Sign in instead
-              </button>
-            </div>
-          )}
+        {/* Distinct keys stop React reusing Back as the details step's submit button, which the
+            browser would then submit at the end of the same click. */}
+        <form key="password" className="auth-card__form" onSubmit={handleCreate}>
+          <PasswordFields
+            password={password}
+            confirm={confirm}
+            onPasswordChange={setPassword}
+            onConfirmChange={setConfirm}
+          />
 
           {error && (
             <div className="tab-error-text" role="alert">
@@ -194,20 +110,95 @@ export function RegisterPage({ onRegistered, onCancel }: RegisterPageProps) {
             </div>
           )}
 
-          <button type="submit" className="tab-primary-btn auth-card__submit" disabled={submitting}>
-            {submitting ? 'Checking…' : 'Next'}
-          </button>
+          <Button type="submit" className="auth-card__submit" disabled={!canCreate}>
+            {submitting ? 'Creating account…' : 'Create account'}
+          </Button>
 
-          <button
+          <Button
             type="button"
-            className="tab-ghost-btn auth-card__submit"
-            onClick={onCancel}
+            variant="ghost"
+            className="auth-card__submit"
+            onClick={() => {
+              setStep('details');
+              setError(null);
+            }}
             disabled={submitting}
           >
-            Back to sign in
-          </button>
+            Back
+          </Button>
         </form>
-      </Surface>
-    </main>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell>
+      <h1 className="auth-card__title">Create an account</h1>
+      <p className="auth-card__subtitle">Tell us who you are</p>
+
+      <form key="details" className="auth-card__form" onSubmit={handleNext} noValidate>
+        <FloatingField
+          label="First name"
+          type="text"
+          value={firstName}
+          onChange={e => setFirstName(e.target.value)}
+          autoComplete="given-name"
+          maxLength={MAX_NAME_LENGTH}
+          autoFocus
+        />
+
+        <FloatingField
+          label="Surname"
+          type="text"
+          value={lastName}
+          onChange={e => setLastName(e.target.value)}
+          autoComplete="family-name"
+          maxLength={MAX_NAME_LENGTH}
+        />
+
+        <FloatingField
+          label="Email"
+          type="email"
+          spellCheck={false}
+          autoCapitalize="none"
+          value={email}
+          onChange={e => {
+            setEmail(e.target.value);
+            setEmailTaken(false);
+          }}
+          autoComplete="email"
+          maxLength={MAX_EMAIL_LENGTH}
+        />
+
+        {emailTaken && (
+          <div className="tab-error-text" role="alert">
+            {EMAIL_TAKEN_MESSAGE}.{' '}
+            <button type="button" className="auth-card__link" onClick={onCancel}>
+              Sign in instead
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <div className="tab-error-text" role="alert">
+            {error}
+          </div>
+        )}
+
+        <Button type="submit" className="auth-card__submit" disabled={submitting}>
+          {submitting ? 'Checking…' : 'Next'}
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          className="auth-card__submit"
+          onClick={onCancel}
+          disabled={submitting}
+        >
+          Back to sign in
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

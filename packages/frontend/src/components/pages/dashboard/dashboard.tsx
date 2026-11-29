@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   apiClient,
-  formatZar,
   formatMonthLabel,
   getIncomeSources,
   getTopCategories,
@@ -16,6 +15,7 @@ import { IncomeBreakdown } from '../../organisms/incomeBreakdown/IncomeBreakdown
 import { DrawdownChart } from '../../organisms/drawdownChart/DrawdownChart';
 import { FileUpload } from '../../molecules/fileUpload/fileUpload';
 import { MetricCards } from '../../molecules/metricComponents/MetricCards';
+import { ChartGrid } from '../../molecules/chartCard/ChartCard';
 import { Tabs } from '../../atoms/tabs/Tabs';
 import { Surface } from '../../atoms/surface/Surface';
 import { MonthNav } from '../../molecules/monthNav/MonthNav';
@@ -29,16 +29,16 @@ import { BudgetTab } from '../../organisms/budgetTab/BudgetTab';
 import { TrendAnalysisTab } from '../../organisms/trendAnalysisTab/TrendAnalysisTab';
 import { TransactionsTab } from '../../organisms/transactionsTab/TransactionsTab';
 import {
-  CaretDown,
-  ChatCircleText,
-  EnvelopeSimple,
-  Gear,
-  SignOut,
-  Trash,
-} from '@phosphor-icons/react';
-import { ThemeControl } from '../../molecules/themeControl/ThemeControl';
+  IconChevronDown,
+  IconLogout,
+  IconMail,
+  IconMessageCircle,
+  IconSettings,
+  IconTrash,
+} from '@tabler/icons-react';
+import { Icon } from '../../atoms/icon/Icon';
 import { MetricRowSkeleton, ChartSkeleton } from '../../atoms/skeleton/Skeleton';
-import { useReveal } from '../../../hooks/useReveal';
+import { Button } from '../../atoms/button/Button';
 import './dashboard.css';
 
 type ActiveTab = 'overview' | 'budgets' | 'trends' | 'transactions';
@@ -82,7 +82,6 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   const accountRef = useRef<HTMLDivElement>(null);
   // Outlives the menu items, so it is where focus returns when a dialog closes.
   const accountButtonRef = useRef<HTMLButtonElement>(null);
-  const metricsReveal = useReveal<HTMLDivElement>();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -194,7 +193,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
     emailResult?.month === selectedMonth && emailResult.year === selectedYear ? emailResult : null;
 
   const renderMonthNav = () => (
-    <div className="dashboard__month-nav">
+    <Surface className="dashboard__month-nav">
       <MonthNav
         month={selectedMonth}
         year={selectedYear}
@@ -203,10 +202,10 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       />
       {profile?.canEmailReports && reportAnalysis && (
         <>
-          <button className="tab-ghost-btn" onClick={handleEmailReport} disabled={emailingReport}>
-            <EnvelopeSimple size={15} aria-hidden="true" />
+          <Button variant="ghost" onClick={handleEmailReport} disabled={emailingReport}>
+            <Icon icon={IconMail} />
             {emailingReport ? 'Sending…' : 'Email this report'}
-          </button>
+          </Button>
           {emailResultForMonth &&
             (emailResultForMonth.error ? (
               <span className="tab-error-text" role="alert">
@@ -219,7 +218,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
             ))}
         </>
       )}
-    </div>
+    </Surface>
   );
 
   const renderOverviewTab = () => {
@@ -227,10 +226,10 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       return (
         <>
           <MetricRowSkeleton />
-          <div className="dashboard__charts">
+          <ChartGrid>
             <ChartSkeleton />
             <ChartSkeleton />
-          </div>
+          </ChartGrid>
           <ChartSkeleton />
         </>
       );
@@ -244,7 +243,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       return (
         <>
           {renderMonthNav()}
-          <div className="dashboard__upload">
+          <Surface className="dashboard__upload">
             <p className="dashboard__upload-title">
               {isOnCurrentMonth
                 ? 'Upload your transaction history file to get started'
@@ -256,7 +255,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                 {uploadError}
               </p>
             )}
-          </div>
+          </Surface>
         </>
       );
     }
@@ -284,7 +283,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       <>
         {renderMonthNav()}
 
-        <div className="dashboard__upload">
+        <Surface className="dashboard__upload">
           <p className="dashboard__upload-title">
             Overwrite this month&apos;s report with another transaction history file
           </p>
@@ -294,62 +293,18 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                 {uploadError}
               </p>
             )}
-        </div>
+        </Surface>
 
-        <div data-reveal ref={metricsReveal}>
-          <MetricCards
-            totalIncome={reportAnalysis.TotalIncome}
-            totalExpenses={reportAnalysis.TotalExpenses}
-            totalSavings={reportAnalysis.TotalSavings}
-          />
-        </div>
+        <MetricCards
+          totalIncome={reportAnalysis.TotalIncome}
+          totalExpenses={reportAnalysis.TotalExpenses}
+          totalSavings={reportAnalysis.TotalSavings}
+        />
 
-        <div className="dashboard__charts">
-          <Surface className="chart-card">
-            <h2 className="chart-card__title">{monthlySummary.month} Overview</h2>
-            <p className="chart-card__desc">Income vs expenses vs savings breakdown</p>
-            <div className="chart-card__body">
-              <div style={{ flex: 1 }}>
-                <MonthlyOverview summary={monthlySummary} />
-              </div>
-              <div className="chart-card__insights">
-                <div className="chart-insight">
-                  <span
-                    className="chart-insight__dot chart-insight__dot--income"
-                  />
-                  <span className="chart-insight__label">Income</span>
-                  <span className="chart-insight__value">
-                    {formatZar(reportAnalysis.TotalIncome)}
-                  </span>
-                </div>
-                <div className="chart-insight">
-                  <span
-                    className="chart-insight__dot chart-insight__dot--expenses"
-                  />
-                  <span className="chart-insight__label">Expenses</span>
-                  <span className="chart-insight__value">
-                    {formatZar(reportAnalysis.TotalExpenses)}
-                  </span>
-                </div>
-                <div className="chart-insight">
-                  <span
-                    className="chart-insight__dot chart-insight__dot--savings"
-                  />
-                  <span className="chart-insight__label">Savings</span>
-                  <span className="chart-insight__value">
-                    {formatZar(reportAnalysis.TotalSavings)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </Surface>
-
-          <Surface className="chart-card">
-            <h2 className="chart-card__title">Category Breakdown</h2>
-            <p className="chart-card__desc">Spending by category this month</p>
-            <CategorySummary summaries={categorySummaries} />
-          </Surface>
-        </div>
+        <ChartGrid>
+          <MonthlyOverview summary={monthlySummary} />
+          <CategorySummary summaries={categorySummaries} month={monthlySummary.month} revealIndex={1} />
+        </ChartGrid>
 
         <DrawdownChart report={reportAnalysis} month={selectedMonth} year={selectedYear} />
 
@@ -380,7 +335,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       </a>
       <main className="dashboard" id="main">
         <div className="dashboard__topbar">
-          <span className="dashboard__topbar-spacer" aria-hidden="true" />
+          <span className="dashboard__wordmark">BudgetWise</span>
           <Tabs tabs={DASHBOARD_TABS} activeTab={activeTab} onTabChange={setActiveTab} />
           <div className="dashboard__account" ref={accountRef}>
             {profile && (
@@ -388,8 +343,6 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                 ref={accountButtonRef}
                 className="dashboard__user"
                 onClick={() => setMenuOpen(open => !open)}
-                // A disclosure, not role="menu": the theme control inside is a
-                // radio-style group, not menuitem children.
                 aria-expanded={menuOpen}
                 aria-controls="account-menu"
                 aria-label={`Account menu for ${profile.firstName} ${profile.lastName}`}
@@ -400,13 +353,11 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                 <span className="dashboard__user-name">
                   {profile.firstName} {profile.lastName}
                 </span>
-                <CaretDown className="dashboard__user-caret" size={12} aria-hidden="true" />
+                <Icon icon={IconChevronDown} className="dashboard__user-caret" size={14} />
               </button>
             )}
             {menuOpen && (
               <div className="dashboard__menu" id="account-menu">
-                <ThemeControl />
-                <hr className="dashboard__menu-separator" />
                 {profile?.canEmailReports && (
                   <button
                     onClick={() => {
@@ -414,7 +365,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                       setShowSettings(true);
                     }}
                   >
-                    <Gear size={15} aria-hidden="true" />
+                    <Icon icon={IconSettings} />
                     Settings
                   </button>
                 )}
@@ -425,12 +376,12 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                       setShowFeedback(true);
                     }}
                   >
-                    <ChatCircleText size={15} aria-hidden="true" />
+                    <Icon icon={IconMessageCircle} />
                     Send feedback
                   </button>
                 )}
                 <button onClick={() => apiClient.logout()}>
-                  <SignOut size={15} aria-hidden="true" />
+                  <Icon icon={IconLogout} />
                   Log out
                 </button>
                 {profile?.canDeleteAccount && (
@@ -440,7 +391,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                       setShowDeleteAccount(true);
                     }}
                   >
-                    <Trash size={15} aria-hidden="true" />
+                    <Icon icon={IconTrash} />
                     Delete account
                   </button>
                 )}

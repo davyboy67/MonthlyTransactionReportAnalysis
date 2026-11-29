@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiClient, isNewPasswordReady, toApiError } from '@transaction-report/shared';
 import type { ApiError } from '@transaction-report/shared';
-import { Surface } from '../../atoms/surface/Surface';
+import { AuthShell } from '../../molecules/authShell/AuthShell';
 import { PasswordFields } from '../../molecules/passwordFields/PasswordFields';
+import { Button } from '../../atoms/button/Button';
 
 interface ResetPasswordPageProps {
   token: string;
@@ -97,74 +98,69 @@ export function ResetPasswordPage({
 
   if (link.status === 'checking') {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Reset your password</h1>
-          <p className="auth-card__subtitle">Checking your link…</p>
-        </Surface>
-      </main>
+      <AuthShell>
+        <h1 className="auth-card__title">Reset your password</h1>
+        <p className="auth-card__subtitle">Checking your link…</p>
+      </AuthShell>
     );
   }
 
   if (link.status === 'unusable') {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Reset your password</h1>
-          <p className="auth-card__subtitle" role="alert">
-            {link.reason}
-          </p>
+      <AuthShell>
+        <h1 className="auth-card__title">Reset your password</h1>
+        <p className="auth-card__subtitle" role="alert">
+          {link.reason}
+        </p>
 
-          <button
-            type="button"
-            className="tab-primary-btn auth-card__submit"
-            onClick={link.canRetry ? checkAgain : onRequestNewLink}
-          >
-            {link.canRetry ? 'Try again' : 'Request a new link'}
-          </button>
+        <Button
+          type="button"
+          className="auth-card__submit"
+          onClick={link.canRetry ? checkAgain : onRequestNewLink}
+        >
+          {link.canRetry ? 'Try again' : 'Request a new link'}
+        </Button>
 
-          <button type="button" className="tab-ghost-btn auth-card__submit" onClick={onBack}>
-            {backLabel}
-          </button>
-        </Surface>
-      </main>
+        <Button type="button" variant="ghost" className="auth-card__submit" onClick={onBack}>
+          {backLabel}
+        </Button>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="auth-page">
-      <Surface className="auth-card">
-        <h1 className="auth-card__title">Choose a new password</h1>
-        <p className="auth-card__subtitle">Hi {link.firstName}</p>
+    <AuthShell>
+      <h1 className="auth-card__title">Choose a new password</h1>
+      <p className="auth-card__subtitle">Hi {link.firstName}</p>
 
-        <form className="auth-card__form" onSubmit={handleReset}>
-          <PasswordFields
-            password={password}
-            confirm={confirm}
-            onPasswordChange={setPassword}
-            onConfirmChange={setConfirm}
-          />
+      <form className="auth-card__form" onSubmit={handleReset}>
+        <PasswordFields
+          password={password}
+          confirm={confirm}
+          onPasswordChange={setPassword}
+          onConfirmChange={setConfirm}
+        />
 
-          {error && (
-            <div className="tab-error-text" role="alert">
-              {error}
-            </div>
-          )}
+        {error && (
+          <div className="tab-error-text" role="alert">
+            {error}
+          </div>
+        )}
 
-          <button type="submit" className="tab-primary-btn auth-card__submit" disabled={!canReset}>
-            {submitting ? 'Resetting…' : 'Reset password'}
-          </button>
+        <Button type="submit" className="auth-card__submit" disabled={!canReset}>
+          {submitting ? 'Resetting…' : 'Reset password'}
+        </Button>
 
-          <button
-            type="button"
-            className="tab-ghost-btn auth-card__submit"
-            onClick={onBack}
-            disabled={submitting}
-          >
-            {backLabel}
-          </button>
-        </form>
-      </Surface>
-    </main>
+        <Button
+          type="button"
+          variant="ghost"
+          className="auth-card__submit"
+          onClick={onBack}
+          disabled={submitting}
+        >
+          {backLabel}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

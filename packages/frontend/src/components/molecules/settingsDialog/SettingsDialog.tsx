@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { apiClient, REPORT_SEND_PERIOD_OPTIONS } from '@transaction-report/shared';
 import type { ReportConfig, ReportSendPeriod } from '@transaction-report/shared';
 import { Modal } from '../../atoms/modal/Modal';
+import { Select } from '../../atoms/select/Select';
 import { ChangeEmailForm } from '../changeEmailForm/ChangeEmailForm';
+import { Button } from '../../atoms/button/Button';
 import './SettingsDialog.css';
 
 interface SettingsDialogProps {
@@ -95,13 +97,14 @@ export function SettingsDialog({
           cancelLabel="Keep current email"
         />
       ) : (
-        <button
+        <Button
           type="button"
-          className="tab-ghost-btn settings-dialog__change-email"
+          variant="ghost"
+          className="settings-dialog__change-email"
           onClick={() => setChangingEmail(true)}
         >
           Change email
-        </button>
+        </Button>
       )}
 
       {reportConfig && (
@@ -118,7 +121,7 @@ export function SettingsDialog({
 
           <label className="modal-field">
             <span>When to send it</span>
-            <select
+            <Select
               value={reportConfig.sendPeriod}
               disabled={!reportConfig.autoSend}
               onChange={event =>
@@ -133,7 +136,7 @@ export function SettingsDialog({
                   {option.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
 
           <p className="modal-note">
@@ -150,16 +153,15 @@ export function SettingsDialog({
       )}
 
       <div className="modal-actions">
-        <button className="tab-ghost-btn" onClick={onClose} disabled={saving}>
+        <Button variant="ghost" onClick={onClose} disabled={saving}>
           Cancel
-        </button>
-        <button
-          className="tab-primary-btn"
+        </Button>
+        <Button
           onClick={handleSave}
           disabled={saving || loadingReportConfig}
         >
           {saving ? 'Saving…' : 'Save'}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

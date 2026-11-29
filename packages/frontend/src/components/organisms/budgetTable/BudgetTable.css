@@ -1,8 +1,5 @@
 .budget-table-wrap {
   overflow-x: auto;
-  border-radius: var(--radius-md);
-  background-color: var(--surface-card);
-  border: 1px solid var(--border-hairline);
 }
 
 .budget-table {
@@ -39,6 +36,12 @@
   width: 18%;
 }
 
+/* Lines the header and total up with the digits inside the inputs, not their border. */
+.budget-table__th--budget,
+.budget-table__total-value--budget {
+  padding-right: calc(var(--space-4) + var(--space-3) + 1px);
+}
+
 .budget-table__th--actual {
   width: 15%;
 }
@@ -69,4 +72,28 @@
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
   text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .budget-table__th--name {
+    width: auto;
+  }
+
+  .budget-table__th--diff,
+  .budget-table__th--bar,
+  .budget-table__total-spacer {
+    display: none;
+  }
+
+  .budget-table__th,
+  .budget-table__total-label,
+  .budget-table__total-value {
+    padding-inline: var(--space-3);
+  }
+
+  .budget-table__th--budget,
+  .budget-table__total-value--budget {
+    padding-right: calc(var(--space-3) + var(--space-2) + 1px);
+  }
 }

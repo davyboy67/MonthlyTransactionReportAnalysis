@@ -30,9 +30,8 @@ describe('categoryColorIndex', () => {
       const index = categoryColorIndex(key);
       expect(Number.isInteger(index)).toBe(true);
       expect(index).toBeGreaterThanOrEqual(0);
-      expect(index).toBeLessThan(THEME.light.palette.length);
-      expect(categoryColor(key, 'light')).toMatch(/^#[0-9A-Fa-f]{6}$/);
-      expect(categoryColor(key, 'dark')).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      expect(index).toBeLessThan(THEME.palette.length);
+      expect(categoryColor(key)).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
   );
 });

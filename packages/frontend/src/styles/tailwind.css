@@ -1,0 +1,24 @@
+/*
+ * Tailwind serves only the shadcn components in src/components/ui. Preflight
+ * is deliberately not imported: base.css stays the app's only reset. tokens.css
+ * is unlayered, so it wins wherever Tailwind's theme reuses a variable name.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+:root {
+  --background: var(--surface-card);
+  --foreground: var(--text-primary);
+  --muted: var(--surface-sunken);
+  --muted-foreground: var(--text-tertiary);
+  --border: var(--border-hairline);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+}

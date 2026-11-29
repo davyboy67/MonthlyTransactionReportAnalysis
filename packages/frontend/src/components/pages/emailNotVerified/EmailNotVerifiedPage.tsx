@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { apiClient, toApiError, UNVERIFIED_ACCOUNT_DAYS } from '@transaction-report/shared';
 import type { UserProfile } from '@transaction-report/shared';
-import { Surface } from '../../atoms/surface/Surface';
+import { AuthShell } from '../../molecules/authShell/AuthShell';
 import { ChangeEmailForm } from '../../molecules/changeEmailForm/ChangeEmailForm';
+import { Button } from '../../atoms/button/Button';
 
 interface EmailNotVerifiedPageProps {
   profile: UserProfile;
@@ -48,88 +49,86 @@ export function EmailNotVerifiedPage({ profile, onVerified }: EmailNotVerifiedPa
 
   if (changing) {
     return (
-      <main className="auth-page">
-        <Surface className="auth-card">
-          <h1 className="auth-card__title">Change your email</h1>
-          <p className="auth-card__subtitle">
-            We'll send a confirmation link to the new address.
-          </p>
+      <AuthShell>
+        <h1 className="auth-card__title">Change your email</h1>
+        <p className="auth-card__subtitle">
+          We'll send a confirmation link to the new address.
+        </p>
 
-          <ChangeEmailForm
-            onSent={address => {
-              setSentTo(address);
-              setChanging(false);
-              setNotice(`We sent a link to ${address}.`);
-            }}
-            onCancel={() => setChanging(false)}
-            cancelLabel="Back"
-          />
-        </Surface>
-      </main>
+        <ChangeEmailForm
+          onSent={address => {
+            setSentTo(address);
+            setChanging(false);
+            setNotice(`We sent a link to ${address}.`);
+          }}
+          onCancel={() => setChanging(false)}
+          cancelLabel="Back"
+        />
+      </AuthShell>
     );
   }
 
   return (
-    <main className="auth-page">
-      <Surface className="auth-card">
-        <h1 className="auth-card__title">Confirm your email</h1>
-        <p className="auth-card__subtitle">
-          We sent a link to <strong>{sentTo}</strong>. Click it to start using Transaction Report.
-          Accounts that aren't confirmed within {UNVERIFIED_ACCOUNT_DAYS} days are deleted.
+    <AuthShell>
+      <h1 className="auth-card__title">Confirm your email</h1>
+      <p className="auth-card__subtitle">
+        We sent a link to <strong>{sentTo}</strong>. Click it to start using BudgetWise.
+        Accounts that aren't confirmed within {UNVERIFIED_ACCOUNT_DAYS} days are deleted.
+      </p>
+
+      {notice && (
+        <p className="auth-card__subtitle" role="status">
+          {notice}
         </p>
+      )}
 
-        {notice && (
-          <p className="auth-card__subtitle" role="status">
-            {notice}
-          </p>
-        )}
+      {error && (
+        <div className="tab-error-text" role="alert">
+          {error}
+        </div>
+      )}
 
-        {error && (
-          <div className="tab-error-text" role="alert">
-            {error}
-          </div>
-        )}
+      <Button
+        type="button"
+        className="auth-card__submit"
+        onClick={handleCheck}
+        disabled={busy}
+      >
+        I've confirmed it
+      </Button>
 
-        <button
-          type="button"
-          className="tab-primary-btn auth-card__submit"
-          onClick={handleCheck}
-          disabled={busy}
-        >
-          I've confirmed it
-        </button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="auth-card__submit"
+        onClick={handleResend}
+        disabled={busy}
+      >
+        Send the link again
+      </Button>
 
-        <button
-          type="button"
-          className="tab-ghost-btn auth-card__submit"
-          onClick={handleResend}
-          disabled={busy}
-        >
-          Send the link again
-        </button>
+      <Button
+        type="button"
+        variant="ghost"
+        className="auth-card__submit"
+        onClick={() => {
+          setChanging(true);
+          setError(null);
+          setNotice(null);
+        }}
+        disabled={busy}
+      >
+        Wrong address? Change it
+      </Button>
 
-        <button
-          type="button"
-          className="tab-ghost-btn auth-card__submit"
-          onClick={() => {
-            setChanging(true);
-            setError(null);
-            setNotice(null);
-          }}
-          disabled={busy}
-        >
-          Wrong address? Change it
-        </button>
-
-        <button
-          type="button"
-          className="auth-card__link"
-          onClick={() => apiClient.logout()}
-          disabled={busy}
-        >
-          Sign out
-        </button>
-      </Surface>
-    </main>
+      <button
+        type="button"
+        className="auth-card__link"
+        onClick={() => apiClient.logout()}
+        disabled={busy}
+      >
+        Sign out
+      </button>
+    </AuthShell>
   );
 }

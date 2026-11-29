@@ -1,32 +1,42 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { animationsEnabled } from './motion';
 
 export function useReveal<T extends HTMLElement>() {
-  const observerRef = useRef<IntersectionObserver | null>(null);
+  const [revealed, setRevealed] = useState(false);
 
   // A callback ref, not useRef+useEffect: the target renders behind a loading
   // branch.
-  return useCallback((node: T | null) => {
-    observerRef.current?.disconnect();
+  const ref = useCallback((node: T | null) => {
     if (!node) return;
 
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const reveal = () => {
       node.dataset.revealed = 'true';
+      setRevealed(true);
+    };
+
+    if (!animationsEnabled()) {
+      reveal();
       return;
     }
 
-    const observer = new IntersectionObserver(
-      entries => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            (entry.target as HTMLElement).dataset.revealed = 'true';
-            observer.disconnect();
-          }
-        });
-      },
-      { threshold: 0.1 }
-    );
+    // Threshold 0: a card taller than ten screens can never be 10% visible.
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        reveal();
+        observer.disconnect();
+      }
+    });
+    // Printing scrolls nothing into view, so everything must reveal before the page is laid out.
+    const revealForPrint = () => flushSync(reveal);
 
     observer.observe(node);
-    observerRef.current = observer;
+    window.addEventListener('beforeprint', revealForPrint);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('beforeprint', revealForPrint);
+    };
   }, []);
+
+  return { ref, revealed };
 }

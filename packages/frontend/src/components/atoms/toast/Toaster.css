@@ -20,16 +20,12 @@
   box-shadow: var(--shadow-md);
   color: var(--text-primary);
   font-size: var(--text-sm);
+  animation: rise-in var(--dur-enter) var(--ease-out);
 }
 
-.toast--success {
-  border-color: var(--data-income-softborder);
-  background: var(--data-income-soft);
-}
-
-.toast--error {
-  border-color: var(--data-expenses-softborder);
-  background: var(--data-expenses-soft);
+.toast[data-tone] {
+  border-color: var(--tone-border);
+  background: var(--tone-soft);
 }
 
 .toast__message {

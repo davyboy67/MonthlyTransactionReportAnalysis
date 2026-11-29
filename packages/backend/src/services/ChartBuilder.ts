@@ -9,7 +9,7 @@ const MAX_VERTICAL_BAR_WIDTH = 56;
 
 // A PDF page is white, so the light theme is correct here regardless of which
 // theme the user has selected in the app.
-const T = THEME.light;
+const T = THEME;
 const PALETTE = T.palette;
 const GREEN = T.income;
 const RED = T.expenses;

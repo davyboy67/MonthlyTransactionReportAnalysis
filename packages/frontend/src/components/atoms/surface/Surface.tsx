@@ -1,17 +1,26 @@
-import type { ReactNode, ElementType } from 'react';
+import type { CSSProperties, ElementType, HTMLAttributes } from 'react';
+import { useReveal } from '../../../hooks/useReveal';
 import './Surface.css';
 
-/** Semantic, not a raw hex: components never name a colour value directly. */
-export type SurfaceTone = 'income' | 'expenses' | 'savings' | 'warning';
-
-interface SurfaceProps {
-  children: ReactNode;
-  className?: string;
+interface SurfaceProps extends HTMLAttributes<HTMLElement> {
   as?: ElementType;
-  tone?: SurfaceTone;
+  /** Fades and lifts the card in the first time it scrolls into view. */
+  reveal?: boolean;
+  /** Position in a sequence of revealed items; each step starts --stagger-step later. */
+  revealIndex?: number;
 }
 
-export function Surface({ children, className, as: Tag = 'div', tone }: SurfaceProps) {
-  const cls = `surface${tone ? ` surface--${tone}` : ''}${className ? ` ${className}` : ''}`;
-  return <Tag className={cls}>{children}</Tag>;
+export function Surface({ className, as: Tag = 'div', reveal, revealIndex, style, ...rest }: SurfaceProps) {
+  const { ref } = useReveal<HTMLElement>();
+  const cls = `surface${className ? ` ${className}` : ''}`;
+  const sequenced = revealIndex ? ({ ...style, '--reveal-index': revealIndex } as CSSProperties) : style;
+  return (
+    <Tag
+      className={cls}
+      ref={reveal ? ref : undefined}
+      data-reveal={reveal || undefined}
+      style={sequenced}
+      {...rest}
+    />
+  );
 }
