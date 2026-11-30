@@ -125,7 +125,7 @@ export function LoginPage({ onLoggedIn, onRegister, onForgotPassword, notice }: 
 
       <form className="login-card__form" onSubmit={handleSubmit}>
         <FloatingField
-          label="Email"
+          label="Username"
           type="text"
           inputMode="email"
           spellCheck={false}
@@ -161,7 +161,7 @@ export function LoginPage({ onLoggedIn, onRegister, onForgotPassword, notice }: 
             checked={rememberEmail}
             onChange={e => setRememberEmail(e.target.checked)}
           />
-          Remember my email
+          Remember my username
         </label>
 
         {error && (
