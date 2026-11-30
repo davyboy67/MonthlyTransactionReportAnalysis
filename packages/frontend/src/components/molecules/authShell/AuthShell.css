@@ -1,7 +1,7 @@
-/* The photo is 768 x 1376 (portrait). On tall screens it is capped and cropped,
-   so the card always keeps more than half the width. */
+/* The photo is 768 x 1376 (portrait). Past 900px wide it would be blown up
+   more than about 1.2x and turn soft, so it stops growing there. */
 .auth-page {
-  --auth-photo-width: min(calc(100dvh * 768 / 1376), 45vw);
+  --auth-photo-width: min(50vw, 900px);
 
   position: relative;
   isolation: isolate;
@@ -46,18 +46,26 @@
   animation: pop-in var(--dur-emphasis) var(--ease-out);
 }
 
-/* Wide screens: the photo keeps its own proportions at full height on the
-   right and fades into the dark fill; the card centres in the space left. */
-@media (min-width: 1024px) {
+/* Wide landscape screens: the photo fills the right half and fades into the
+   dark fill over most of its width, so there is no edge; the card sits over the
+   fade. Portrait screens keep the full-bleed photo. */
+@media (min-width: 1024px) and (orientation: landscape) {
   .auth-page {
-    padding-right: calc(var(--auth-photo-width) + var(--space-6));
+    padding-right: calc(var(--auth-photo-width) * 0.6);
   }
 
   .auth-page::before {
     left: auto;
     width: var(--auth-photo-width);
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.55) 22%, black 48%);
-    mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.55) 22%, black 48%);
+    background-position: center 35%;
+    -webkit-mask-image:
+      linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.2) 20%, rgb(0 0 0 / 0.65) 42%, black 65%),
+      linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.2) 20%, rgb(0 0 0 / 0.65) 42%, black 65%),
+      linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%);
+    mask-composite: intersect;
   }
 }
 
