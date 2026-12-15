@@ -189,6 +189,33 @@ describe("statement balances", () => {
     expect(transactions.map(t => t.BalanceAfter)).toEqual([undefined, undefined]);
   });
 
+  it("should keep FNB balances when the newest purchases are still unprocessed and printed as 0", () => {
+    const { transactions, openingBalance } = fnb(
+      ["2026/12/15", "-40", "0.00", "Unprocessed"],
+      ["2026/12/15", "-115", "0.00", "Unprocessed"],
+      ["2026/12/11", "-1210", "2422.95", "Rent"],
+      ["2026/12/12", "-200", "3632.95", "Electricity"]
+    );
+
+    expect(openingBalance).toBe(3832.95);
+    expect(transactions.map(t => t.BalanceAfter)).toEqual([2267.95, 2307.95, 2422.95, 3632.95]);
+  });
+
+  it("should still leave out FNB balances when a row is missing below an unprocessed purchase", () => {
+    const { transactions, openingBalance } = fnb(
+      ["2026/12/15", "-115", "0.00", "Unprocessed"],
+      ["2026/12/11", "-1210", "2422.95", "Rent"],
+      ["2026/12/10", "-200", "4000", "Electricity"]
+    );
+
+    expect(openingBalance).toBeNull();
+    expect(transactions.every(t => t.BalanceAfter === undefined)).toBe(true);
+  });
+
+  it("should leave out FNB balances when every row is still unprocessed", () => {
+    expect(fnb(["2026/12/15", "-115", "0.00", "Unprocessed"]).openingBalance).toBeNull();
+  });
+
   it("should leave out FNB balances when the balance column is unreadable", () => {
     expect(fnb(["2026/02/10", "-50.75", "", "Groceries"]).openingBalance).toBeNull();
   });

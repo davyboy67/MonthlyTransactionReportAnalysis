@@ -21,11 +21,15 @@ export const parseFnbStatement: BankStatementParser = rows => {
 
   const oldest = transactions.length - 1;
   const printedBalances = newestFirstRows.map(row => parseFloat(row[2]));
+  // FNB lists purchases it has not processed yet first, and prints their balance as 0.
+  const newestProcessed = printedBalances.findIndex(balance => balance !== 0);
   const openingBalance = roundCents(printedBalances[oldest] - transactions[oldest].Amount);
   const expectedBalances = runningBalances(openingBalance, [...transactions].reverse()).reverse();
-  const addsUp = printedBalances.every((balance, i) => balance === expectedBalances[i]);
+  const addsUp =
+    newestProcessed !== -1 &&
+    printedBalances.every((balance, i) => i < newestProcessed || balance === expectedBalances[i]);
 
   return addsUp
-    ? { transactions: withBalances(transactions, printedBalances), openingBalance }
+    ? { transactions: withBalances(transactions, expectedBalances), openingBalance }
     : { transactions, openingBalance: null };
 };
