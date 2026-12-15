@@ -20,6 +20,7 @@ import {
   formatMonthShort,
   formatPercent,
   formatPercentInBrackets,
+  drawdownText,
   formatRand,
   formatRandChange,
   formatUsualPercent,
@@ -316,12 +317,8 @@ function drawDrawdown(doc: Doc, insights: MonthlyInsights): void {
     markers: p.milestones.map(m => m.kind),
   }));
   const config: ChartConfig = { type: 'line', points };
-  sectionHeading(
-    doc,
-    'Salary drawdown',
-    'Income left between pay days as spending and savings go out',
-    chartHeight(config)
-  );
+  const text = drawdownText(drawdown.openingBalance);
+  sectionHeading(doc, text.title, text.description, chartHeight(config));
   embedChart(doc, config, 10);
 
   const usualHalfway = formatUsualPercent(drawdown.usualHalfwayPercent);
@@ -339,11 +336,11 @@ function drawDrawdown(doc: Doc, insights: MonthlyInsights): void {
     p.milestones.map(m => ({ date: formatDayMonth(p.date), text: describeMilestone(m) }))
   );
 
-  if (drawdown.remainingAtEnd !== null) {
-    const cycleOver = drawdown.points[drawdown.points.length - 1].remaining !== null;
+  const lastKnownDay = points.filter(p => p.value !== null).pop();
+  if (lastKnownDay && drawdown.remainingAtEnd !== null) {
     rows.push({
-      date: cycleOver ? 'End' : 'So far',
-      text: `Income left: ${formatRand(drawdown.remainingAtEnd)}`,
+      date: lastKnownDay.label,
+      text: `${text.remaining}: ${formatRand(drawdown.remainingAtEnd)}`,
     });
   }
 

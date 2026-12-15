@@ -27,12 +27,13 @@ monthly email.
 
 - CSV transaction history upload (FNB or Standard Bank) → parse → auto-categorise → persist as a
   monthly report.
-- Dashboard: monthly overview (income/expenses/savings) + per-category breakdown (charts).
+- Dashboard: monthly overview (income/expenses/savings/closing balance) + per-category breakdown
+  (charts) + the account balance on each day of the pay cycle.
 - **Budgets:** per-category monthly targets vs actuals.
 - **Trend analysis:** metrics across recent months.
 - **Transactions tab:** list a month's transactions grouped by category; re-categorise and bulk-save.
 - **PDF reports:** server-rendered PDF of a monthly report (pdfkit + SVG charts) that compares the
-  month with up to 6 earlier reports: headlines, KPIs against the average, salary drawdown, top
+  month with up to 6 earlier reports: headlines, KPIs against the average, account balance, top
   categories, biggest changes with the payments behind them, budget, recurring payments and income
   sources. The PDF is the whole report; the email body only says it is attached.
 - **Report emails:** a user can email themselves any month's report from the Report Overview tab,
@@ -140,8 +141,8 @@ packages/shared/src/
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `users`            | `user_id` (PK, IDENTITY), `first_name`, `last_name`, `email`, `password_hash`, `is_active`, `deletion_requested_at`, `email_verified_at`, `created_at` | `password_hash` nullable (added in migration 002); `user_id` is `GENERATED ALWAYS AS IDENTITY`; deletion columns added in migration 006; `email_verified_at` (null = unconfirmed) and `created_at` added in migration 018 |
 | `email_verifications` | `id` (PK), `user_id` (FK, cascade), `token_hash`, `email`, `created_at`, `expires_at`, `used_at`                                          | one row per confirmation link; `email` is the address being confirmed (the account's own, or a requested new one). Only the SHA-256 of the token is stored |
-| `reportanalysis`   | `id` (PK), `user_id` (FK), `report_date`, `total_income`, `total_expenses`, `total_savings`, `budget_id` (FK, nullable)                       | one report per user per month                                                                  |
-| `transaction`      | `id` (PK), `report_analysis_id` (FK), `user_id` (FK), `date`, `description`, `amount`, `category`, `merchant`, `type`                         | `type` ∈ Income/Expense/Savings                                                                |
+| `reportanalysis`   | `id` (PK), `user_id` (FK), `report_date`, `total_income`, `total_expenses`, `total_savings`, `opening_balance`, `closing_balance` (both nullable), `budget_id` (FK, nullable)                       | one report per user per month                                                                  |
+| `transaction`      | `id` (PK), `report_analysis_id` (FK), `user_id` (FK), `date`, `description`, `amount`, `category`, `merchant`, `type`, `balance_change`, `balance_after` (both nullable)                         | `type` ∈ Income/Expense/Savings                                                                |
 | `budget`           | `budget_id` (PK), `user_id` (FK), `budget_month`, `notes`, `created_at`, `updated_at`                                                         | `budget_month` = first of month                                                                |
 | `budget_category`  | `category_id` (PK), `budget_id` (FK), `category_name`, `amount`                                                                               | per-category targets                                                                           |
 | `report_log`       | `id` (PK), `user_id` (FK), `report_analysis_id` (FK, nullable), `source`, `generated_at`, `email_sent`, `email_sent_at`                      | one row per emailed report; no PDF is stored. `source` is a `ReportSource`: 1 = Manual, 2 = Scheduled |
@@ -587,6 +588,14 @@ clears the session on any 401.
 - **Savings is not a spending category anywhere** — `isSpendingCategory` / `isIncomeCategory` in `shared` replace four slightly different checks. The dashboard's Top Spending Categories previously included Savings, so its "% of spending" now divides by expenses only.
 - **Email addresses are verified at signup, and again on every change** (decided 2026-11-22) — without verification, a user who mistypes their address sends their own monthly reports (bank data) to a stranger, and the real owner of that inbox can use "Forgot password" to take the account over. Verifying only before the first report email was considered: about half the work and no signup friction, but it leaves the takeover path open and still lets junk signups through. Verifying at signup closes both, at the cost of every new user leaving the app once to confirm. Users can also change their email in Settings, and a new address needs the same confirmation before it takes effect. How it works is in §6 Email verification.
 - **The rate-limit cleanup deletes expired rows, not the whole table** — truncating at a fixed time would also clear active lockouts, so anyone blocked just before it runs would get fresh attempts. Deleting only rows whose window has passed removes nothing that still counts, and uses the same `FAILED_ATTEMPT_WINDOW` as the read and the upsert so "expired" means one thing.
+- **Statement balances are stored, and the drawdown is drawn from them** (2026-12). It used to start from zero and take each row's direction from its category, so money already in the account was ignored and recategorising a refund flipped it into spending.
+  - **Days are added up by date:** `opening_balance` plus every `balance_change` dated so far. The bank's own row balance is not used for this, because FNB lists card purchases up to three days late: in one real 67-day export the last row of a date disagreed with that date's total on 16 of 41 days.
+  - **`balance_change` is the signed amount as the bank gave it.** `amount` is absolute and `type` follows the category, so neither survives a recategorisation.
+  - **`balance_after` is stored but not shown anywhere yet.** CSVs are not kept, so it could not be added to past months later.
+  - **A cycle's balances come from the whole file, not its `OPEN`/`CLOSE` records,** since a file can cover 90 days. Within one file, a cycle closes on the balance the next one opens with. Across separate uploads the two differ when a transaction posts after the earlier file was downloaded. It is then in neither month's report, so the chart says so when consecutive cycles disagree and asks for the earlier month to be uploaded again. Nothing is added to the earlier report automatically, because it may already have been emailed.
+  - **No opening balance means an estimate.** It is left out when the file does not add up (FNB: each row against the one before; Standard Bank: `OPEN` plus every row against `CLOSE`), which drops `balance_after` too, or when the file has no transaction on or before the cycle's first day. `balance_change` is always stored. The upload still succeeds, and the chart is labelled an estimate and says how to get the real balance.
+  - **The line stops at the last transaction.** A file can end before the cycle does, so a balance is never carried forward to a day it is not known for. The estimate still runs to the end of a finished cycle.
+  - **Standard Bank stays on CSV.** Its XLSX adds a balance per row, but adding up the CSV gives the same figures; the XLSX has text dates with the year on a separate row and would need a new library.
 - **Bank-style redesign** (2026-11-29). The goal was to look like a bank rather than a template.
   - **Palette and fonts.** A white→warm-grey page (`#F4F4F2`) with slate-black ink, Libre Caslon Text headings and Inter body text, both free.
   - **Light only.** Dark mode was removed to keep one palette done well. The PDF and emails pick up the new neutrals through `THEME.light`.
@@ -673,7 +682,7 @@ clears the session on any 401.
       fan out through SQS.
 - [ ] **No privacy policy or terms of use exists** — the deletion dialog currently carries the only
       disclosure of the 60-day window. The policy must state the same 60 days and the same list of
-      what is erased.
+      what is erased, and name account balances among the data stored.
 - [ ] **CloudWatch log-group retention is still unset** (defaults to never expire). The transaction
       description no longer reaches the logs, but the catch-all `console.error('Unhandled error:')`
       in `app.ts` can still surface SQL parameter values. One `aws logs put-retention-policy` away.
@@ -718,6 +727,12 @@ clears the session on any 401.
 - [x] **Apply `019_shorter_category_display_names.sql` to Neon.** Renames two display names
       ("Groceries & Supermarkets" → "Groceries", "Subscriptions & Memberships" → "Subscriptions");
       `name` keys are untouched, so it is safe before or after deploying.
+- [ ] **Apply `020_add_statement_balances.sql` to Neon before pushing the balances work to `main`.** The
+      entities select the new columns, so every report query fails without them. Reports saved earlier
+      have no balances and show the estimate until their month is re-uploaded.
+- [ ] **Every credit counts as income**, including refunds, money back from savings and transfers from
+      the user's other accounts. Left as it is by decision (2026-12); `balance_change` now holds what a
+      fix would need.
 - [x] **Trend Analysis changes** (decided 2026-11-29; build on a branch after the redesign, in
       `organisms/trendAnalysisTab/TrendAnalysisTab.tsx`):
       - **Replace Recurring Transactions with Monthly Cash Flow.** Each month's net surplus or
@@ -753,8 +768,8 @@ clears the session on any 401.
   + `ChartBuilder`) — the service loads up to 6 earlier reports (`getReportsBefore`), the month's
   budget and each month's pay days, works out each month's drawdown, and passes it all to
   `buildMonthlyInsights` in `shared/insights/reportMonthlyInsights.ts`. `buildReportPdf` draws the
-  result on A4: header, up to 4 headlines (`buildHeadlines`), KPI tiles, spending by month, salary
-  drawdown (line chart + milestone table), where the money went, biggest changes (with the
+  result on A4: header, up to 4 headlines (`buildHeadlines`), KPI tiles, spending by month, account
+  balance (line chart + milestone table), where the money went, biggest changes (with the
   payments behind each increase), budget, recurring payments and income sources, then page
   footers. Charts are SVG strings from `buildChartSvg(config)` replayed as vector shapes by
   `svg-to-pdfkit`; the budget chart is split into charts of 15 categories so it never runs over a

@@ -1,4 +1,4 @@
-import { formatZar } from '@transaction-report/shared';
+import { formatRand } from '@transaction-report/shared';
 import { StatPill } from '../statPill/StatPill';
 import { CountUp } from '../../atoms/countUp/CountUp';
 import { useReveal } from '../../../hooks/useReveal';
@@ -8,19 +8,22 @@ interface MetricCardsProps {
   totalIncome: number;
   totalExpenses: number;
   totalSavings: number;
+  closingBalance: number | null;
 }
 
-export function MetricCards({ totalIncome, totalExpenses, totalSavings }: MetricCardsProps) {
+export function MetricCards({
+  totalIncome,
+  totalExpenses,
+  totalSavings,
+  closingBalance,
+}: MetricCardsProps) {
   const { ref, revealed } = useReveal<HTMLDListElement>();
 
-  // Savings is excluded on purpose: money set aside is not a shortfall.
-  const netPosition = totalIncome - totalExpenses;
   const savingsPercent = totalIncome > 0 ? Math.round((totalSavings / totalIncome) * 100) : 0;
-  const netPercent = totalIncome > 0 ? Math.round((Math.abs(netPosition) / totalIncome) * 100) : 0;
 
-  const money = (n: number) => <CountUp value={n} format={formatZar} active={revealed} />;
-
-  const netPositive = netPosition >= 0;
+  const money = (n: number) => (
+    <CountUp value={n} format={value => formatRand(value, 2)} active={revealed} />
+  );
 
   return (
     <dl className="metric-cards" ref={ref} data-reveal>
@@ -38,13 +41,13 @@ export function MetricCards({ totalIncome, totalExpenses, totalSavings }: Metric
         tone="savings"
         hint="Money you moved into savings or investments this month."
       />
-      <StatPill
-        label="Net Position"
-        value={money(Math.abs(netPosition))}
-        subtitle={`${netPositive ? '+' : '-'}${netPercent}% of income`}
-        tone={netPositive ? 'income' : 'expenses'}
-        hint="Income minus expenses. Savings are not subtracted, because that money is still yours."
-      />
+      {closingBalance !== null && (
+        <StatPill
+          label="Closing Balance"
+          value={money(closingBalance)}
+          tone={closingBalance >= 0 ? 'income' : 'expenses'}
+        />
+      )}
     </dl>
   );
 }

@@ -57,8 +57,7 @@ function makeReport(monthIndex: number, groceries: number, extraPayees = 0): IRe
 
 function drawdownOf(report: IReportAnalysis, monthIndex: number) {
   return getDrawdown(
-    report.CategorySummaries,
-    report.TotalIncome,
+    report,
     new Date(2026, monthIndex - 1, 25),
     new Date(2026, monthIndex, 25),
     new Date(2027, 0, 1)
@@ -98,6 +97,32 @@ describe('buildReportPdf', () => {
 
     expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
     expect(pageCount(pdf)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('draws the account balance when it is known, and labels the drawdown an estimate when not', async () => {
+    const current = makeReport(6, 3000);
+    const textOf = async (report: IReportAnalysis) => {
+      const text = jest.spyOn(PDFDocument.prototype, 'text');
+      const insights = buildMonthlyInsights({
+        current: report,
+        history: [],
+        budget: null,
+        currentDrawdown: drawdownOf(report, 6),
+        historyDrawdowns: [],
+      });
+      await buildReportPdf(insights, 'Sam', 7, 2026);
+      const drawn = text.mock.calls.map(([value]) => String(value));
+      text.mockRestore();
+      return drawn;
+    };
+
+    const known = await textOf({ ...current, OpeningBalance: 750 });
+    const unknown = await textOf(current);
+
+    expect(known).toContain('Account balance');
+    expect(known.some(t => t.startsWith('Balance: '))).toBe(true);
+    expect(unknown).toContain('Income drawdown (estimate)');
+    expect(unknown.some(t => t.startsWith('Income left: '))).toBe(true);
   });
 
   it('renders a first report with nothing to compare against', async () => {

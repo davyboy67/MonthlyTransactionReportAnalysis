@@ -12,6 +12,7 @@ export interface IDataAnalysisService {
     targetMonth: number,
     targetYear: number,
     transactions: ITransaction[],
-    payDays: CyclePayDays
+    payDays: CyclePayDays,
+    statementOpeningBalance?: number | null
   ): Promise<IReportAnalysis>;
 }

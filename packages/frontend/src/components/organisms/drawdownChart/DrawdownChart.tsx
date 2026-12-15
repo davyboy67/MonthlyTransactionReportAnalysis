@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts';
 import {
   apiClient,
+  drawdownText,
   formatDayMonth,
+  formatMonthName,
   formatPercent,
+  formatRand,
   formatZar,
   getDrawdown,
   payDateInMonth,
@@ -29,11 +32,12 @@ import { useSvgId } from '../../../hooks/useSvgId';
 import './DrawdownChart.css';
 
 const chartConfig = {
-  remaining: { label: 'Income left', color: 'var(--chart-1)' },
+  remaining: { color: 'var(--chart-1)' },
 } satisfies ChartConfig;
 
 interface DrawdownChartProps {
   report: IReportAnalysis;
+  previousClosingBalance: number | null;
   month: number;
   year: number;
 }
@@ -53,7 +57,27 @@ function describeMilestone(milestone: DrawdownMilestone): string {
   }
 }
 
-export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
+function balanceNotice(
+  openingBalance: number | null,
+  previousClosingBalance: number | null,
+  month: number
+): string | null {
+  if (openingBalance === null) {
+    return "This is an estimate because the opening balance is not known. To see your real balance, upload a file that starts a few days before pay day. Uploading again resets this month's category changes.";
+  }
+  if (previousClosingBalance !== null && previousClosingBalance !== openingBalance) {
+    const previousMonth = formatMonthName(month - 1);
+    return `${previousMonth} closed on ${formatRand(previousClosingBalance, 2)}, but this month opens on ${formatRand(openingBalance, 2)}. Some transactions may have posted after you uploaded ${previousMonth}. Uploading it again adds them, but resets its category changes.`;
+  }
+  return null;
+}
+
+export function DrawdownChart({
+  report,
+  previousClosingBalance,
+  month,
+  year,
+}: DrawdownChartProps) {
   const [payDays, setPayDays] = useState<CyclePayDays | null>(null);
   const fillId = useSvgId('drawdown-fill');
 
@@ -74,9 +98,10 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
     if (!payDays) return [];
     const previousPayDate = payDateInMonth(year, month - 2, payDays.previousMonth);
     const nextPayDate = payDateInMonth(year, month - 1, payDays.targetMonth);
-    return getDrawdown(report.CategorySummaries ?? [], report.TotalIncome, previousPayDate, nextPayDate).map(
-      point => ({ ...point, label: formatDayMonth(point.date) })
-    );
+    return getDrawdown(report, previousPayDate, nextPayDate).map(point => ({
+      ...point,
+      label: formatDayMonth(point.date),
+    }));
   }, [payDays, report, month, year]);
 
   if (points.length === 0) return null;
@@ -84,8 +109,12 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
   const halfway = points.find(p => p.milestones.some(m => m.kind === 'halfway'));
   const lastKnown = points.filter(p => p.remaining !== null).at(-1);
   const left = lastKnown?.remaining ?? 0;
+  const openingBalance = report.OpeningBalance ?? null;
+  const text = drawdownText(openingBalance);
+  const notice = balanceNotice(openingBalance, previousClosingBalance, month);
+  const payCycle = `Pay cycle ${points[0].label} – ${points[points.length - 1].label}`;
   const chartSummary = [
-    `Area chart of income left from ${points[0].label} to ${points[points.length - 1].label}`,
+    `Area chart of ${text.title.toLowerCase()} from ${points[0].label} to ${points[points.length - 1].label}`,
     ...points.flatMap(p => p.milestones.map(m => `${describeMilestone(m)} on ${p.label}`)),
   ].join('. ');
 
@@ -120,15 +149,15 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
 
   return (
     <ChartCard
-      title="Income drawdown"
-      description="Income left as money comes in and spending and savings go out between pay days"
+      title={text.title}
+      description={text.description}
       takeaway={
         lastKnown && {
-          headline:
-            left >= 0
-              ? `${formatZar(left, 0)} of income left on ${lastKnown.label}`
-              : `${formatZar(-left, 0)} overspent by ${lastKnown.label}`,
-          note: `Pay cycle ${points[0].label} – ${points[points.length - 1].label}`,
+          headline: `${formatZar(Math.abs(left), 0)} ${left >= 0 ? text.aboveZero : text.belowZero} ${lastKnown.label}`,
+          note:
+            openingBalance === null
+              ? payCycle
+              : `Started at ${formatRand(openingBalance)}. ${payCycle}`,
         }
       }
     >
@@ -140,8 +169,8 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
           <YAxis
             hide
             domain={[
-              (dataMin: number) => Math.min(0, dataMin),
-              (dataMax: number) => Math.max(dataMax, report.TotalIncome),
+              (dataMin: number) => Math.min(0, dataMin, openingBalance ?? 0),
+              (dataMax: number) => Math.max(0, dataMax, openingBalance ?? report.TotalIncome),
             ]}
           />
           <ChartTooltip
@@ -158,8 +187,8 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
                     <span>{formatZar(point.spent)}</span>
                   </p>
                   <p className="drawdown-tooltip__row">
-                    <span>Income left</span>
-                    <span>{formatZar(point.remaining)}</span>
+                    <span>{text.remaining}</span>
+                    <span>{formatRand(point.remaining, 2)}</span>
                   </p>
                   {point.milestones.map((m, i) => (
                     <p key={`${m.kind}-${i}`} className="drawdown-tooltip__milestone">
@@ -171,6 +200,13 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
             }}
           />
           <ReferenceLine y={0} stroke={REFERENCE_LINE_PROPS.stroke} />
+          {openingBalance !== null && (
+            <ReferenceLine
+              y={openingBalance}
+              {...REFERENCE_LINE_PROPS}
+              label={{ value: 'Opening', position: 'insideBottomRight', ...REFERENCE_LABEL_STYLE }}
+            />
+          )}
           {halfway && (
             <ReferenceLine
               x={halfway.label}
@@ -190,6 +226,7 @@ export function DrawdownChart({ report, month, year }: DrawdownChartProps) {
           />
         </AreaChart>
       </ChartFrame>
+      {notice && <p className="drawdown-notice">{notice}</p>}
     </ChartCard>
   );
 }

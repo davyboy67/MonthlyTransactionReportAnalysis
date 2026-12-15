@@ -44,6 +44,61 @@ describe("DataAnalysisService", () => {
     jest.clearAllMocks();
   });
 
+  describe("balances", () => {
+    const CYCLE_START = new Date(2026, 0, 26);
+    const analyse = (transactions: ITransaction[], openingBalance?: number | null) =>
+      new DataAnalysisService(mockHandler, false).analyseTransactions(
+        2, 2026, transactions, PAY_26, openingBalance,
+      );
+    const signedAmounts = (report: Awaited<ReturnType<typeof analyse>>) =>
+      report.CategorySummaries.flatMap(s => s.Transactions).map(t => t.BalanceChange);
+
+    it("should open on the statement's balance plus everything dated before the cycle", async () => {
+      const report = await analyse([
+        makeTransaction({ Date: new Date(2026, 0, 20), Amount: -100 }),
+        makeTransaction({ Date: CYCLE_START, Amount: 5000 }),
+        makeTransaction({ Date: new Date(2026, 1, 10), Amount: -250.5 }),
+        makeTransaction({ Date: new Date(2026, 1, 26), Amount: -999 }),
+      ], 1000);
+
+      expect(report.OpeningBalance).toBe(900);
+      expect(report.ClosingBalance).toBe(5649.5);
+    });
+
+    it("should count a late-posted row by its date, not its place in the file", async () => {
+      const report = await analyse([
+        makeTransaction({ Date: CYCLE_START, Amount: 5000 }),
+        makeTransaction({ Date: new Date(2026, 0, 25), Amount: -100 }),
+      ], 1000);
+
+      expect(report.OpeningBalance).toBe(900);
+      expect(report.ClosingBalance).toBe(5900);
+    });
+
+    it("should have no balances when the statement starts after the cycle does", async () => {
+      const report = await analyse([makeTransaction({ Date: new Date(2026, 1, 10) })], 1000);
+
+      expect(report.OpeningBalance).toBeNull();
+      expect(report.ClosingBalance).toBeNull();
+    });
+
+    it("should have no balances when the statement had none", async () => {
+      const report = await analyse([makeTransaction({ Date: CYCLE_START })], null);
+
+      expect(report.OpeningBalance).toBeNull();
+      expect(report.ClosingBalance).toBeNull();
+    });
+
+    it("should keep each amount's sign once the amount itself is made absolute", async () => {
+      const report = await analyse([
+        makeTransaction({ Date: CYCLE_START, Amount: 349 }),
+        makeTransaction({ Date: CYCLE_START, Amount: -120.5 }),
+      ]);
+
+      expect(signedAmounts(report)).toEqual([349, -120.5]);
+    });
+  });
+
   describe("amount & type handling", () => {
     it("should assign Income type to positive amounts and total them", async () => {
       const service = new DataAnalysisService(mockHandler, false);

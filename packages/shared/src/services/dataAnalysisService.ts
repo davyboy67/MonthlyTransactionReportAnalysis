@@ -5,6 +5,11 @@ import { CyclePayDays, IDataAnalysisService } from './IDataAnalysisService';
 import { NoTransactionsInPeriodError } from '../requestResponseModels/errorModels';
 import { apiClient } from './apiClient';
 import { payDateInMonth } from '../utils/dateUtils';
+import { roundCents } from '../insights/transactionAnalysis';
+
+function sumAmounts(transactions: ITransaction[]): number {
+  return roundCents(transactions.reduce((sum, t) => sum + t.Amount, 0));
+}
 
 export class DataAnalysisService implements IDataAnalysisService {
   private readonly _transactionInfoHandler: ITransactionInfoHandler;
@@ -32,6 +37,7 @@ export class DataAnalysisService implements IDataAnalysisService {
         transaction.Type = TransactionType.Savings;
       }
 
+      transaction.BalanceChange = transaction.Amount;
       transaction.Amount = Math.abs(transaction.Amount);
     });
 
@@ -48,19 +54,11 @@ export class DataAnalysisService implements IDataAnalysisService {
 
     reportAnalysis.Date = new Date(Date.UTC(targetYear, targetMonth, 0));
 
-    const totalIncome = transactions
-      .filter(t => t.Type === TransactionType.Income)
-      .reduce((sum, t) => sum + t.Amount, 0);
-    const totalExpenses = transactions
-      .filter(t => t.Type === TransactionType.Expense)
-      .reduce((sum, t) => sum + t.Amount, 0);
-    const totalSavings = transactions
-      .filter(t => t.Type === TransactionType.Savings)
-      .reduce((sum, t) => sum + t.Amount, 0);
+    const totalOf = (type: TransactionType) => sumAmounts(transactions.filter(t => t.Type === type));
 
-    reportAnalysis.TotalExpenses = Math.round(totalExpenses * 100) / 100;
-    reportAnalysis.TotalIncome = Math.round(totalIncome * 100) / 100;
-    reportAnalysis.TotalSavings = Math.round(totalSavings * 100) / 100;
+    reportAnalysis.TotalExpenses = totalOf(TransactionType.Expense);
+    reportAnalysis.TotalIncome = totalOf(TransactionType.Income);
+    reportAnalysis.TotalSavings = totalOf(TransactionType.Savings);
 
     const ReportCategoryList = [...new Set(transactions.map(t => t.Category))];
 
@@ -78,8 +76,7 @@ export class DataAnalysisService implements IDataAnalysisService {
       if (categoryMerchants.length > 0) {
         summaryItem.Merchants = categoryMerchants;
       }
-      summaryItem.TotalAmount =
-        Math.round(categoryTransactions.reduce((sum, t) => sum + t.Amount, 0) * 100) / 100;
+      summaryItem.TotalAmount = sumAmounts(categoryTransactions);
       summaryItem.Transactions = categoryTransactions;
       reportAnalysis.CategorySummaries.push(summaryItem);
     }
@@ -87,11 +84,33 @@ export class DataAnalysisService implements IDataAnalysisService {
     return reportAnalysis;
   }
 
+  private cycleBalances(
+    statementOpeningBalance: number | null,
+    statementTransactions: ITransaction[],
+    cycleTransactions: ITransaction[],
+    cycleStart: Date
+  ): Pick<IReportAnalysis, 'OpeningBalance' | 'ClosingBalance'> {
+    const statementCoversCycleStart = statementTransactions.some(
+      t => new Date(t.Date) <= cycleStart
+    );
+    if (statementOpeningBalance === null || !statementCoversCycleStart) {
+      return { OpeningBalance: null, ClosingBalance: null };
+    }
+
+    const beforeCycle = statementTransactions.filter(t => new Date(t.Date) < cycleStart);
+    const openingBalance = roundCents(statementOpeningBalance + sumAmounts(beforeCycle));
+    return {
+      OpeningBalance: openingBalance,
+      ClosingBalance: roundCents(openingBalance + sumAmounts(cycleTransactions)),
+    };
+  }
+
   async analyseTransactions(
     targetMonth: number,
     targetYear: number,
     transactions: ITransaction[],
-    payDays: CyclePayDays
+    payDays: CyclePayDays,
+    statementOpeningBalance: number | null = null
   ): Promise<IReportAnalysis> {
     if (transactions.length === 0) {
       return this.createReportAnalysis([], targetMonth, targetYear);
@@ -113,8 +132,17 @@ export class DataAnalysisService implements IDataAnalysisService {
       throw new NoTransactionsInPeriodError(startDate, endDate, dates[0], dates[dates.length - 1]);
     }
 
+    const balances = this.cycleBalances(
+      statementOpeningBalance,
+      transactions,
+      transactionsInRange,
+      startDate
+    );
     const enhancedTransactions = this.enhanceTransactionInfo(transactionsInRange);
-    const reportAnalysis = this.createReportAnalysis(enhancedTransactions, targetMonth, targetYear);
+    const reportAnalysis = {
+      ...this.createReportAnalysis(enhancedTransactions, targetMonth, targetYear),
+      ...balances,
+    };
 
     if (this._autoSave) {
       await apiClient.saveReportAnalysis(reportAnalysis);

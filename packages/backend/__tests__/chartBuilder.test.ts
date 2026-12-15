@@ -33,4 +33,11 @@ describe('buildChartSvg — line', () => {
 
     expect(negative.match(/<line /g)!.length).toBe(positive.match(/<line /g)!.length + 1);
   });
+
+  it('tops the axis at a single zero when the balance never gets above it', () => {
+    const svg = buildChartSvg({ type: 'line', points: [point('1 Aug', -100), point('2 Aug', -50)] });
+
+    const axisLabels = [...svg.matchAll(/>(-?R [^<]*)</g)].map(m => m[1]);
+    expect(axisLabels).toEqual(['R 0', '-R 50', '-R 100']);
+  });
 });

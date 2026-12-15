@@ -9,6 +9,8 @@ export interface IReportAnalysis {
   TotalIncome: number;
   TotalExpenses: number;
   TotalSavings: number;
+  OpeningBalance?: number | null;
+  ClosingBalance?: number | null;
   CategorySummaries: ICategorySummary[];
 }
 

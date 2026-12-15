@@ -6,6 +6,7 @@ export interface DashboardSaveInfoRequest {
 
 export interface DashboardDetailsResponse {
   ReportAnalysis: IReportAnalysis | null;
+  PreviousClosingBalance: number | null;
 }
 
 export interface BudgetResponse {

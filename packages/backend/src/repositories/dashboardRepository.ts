@@ -25,6 +25,10 @@ function toLocalDateString(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function toNullableNumber(value: number | string | null): number | null {
+  return value === null ? null : Number(value);
+}
+
 function monthKey(year: number, month: number): string {
   const date = new Date(Date.UTC(year, month - 1, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-01`;
@@ -33,6 +37,7 @@ function monthKey(year: number, month: number): string {
 export interface IDashboardRepository {
   getReportForMonth(userId: number, month: number, year: number): Promise<IReportAnalysis | null>;
   getReportIdForMonth(userId: number, month: number, year: number): Promise<number | null>;
+  getPreviousClosingBalance(userId: number, month: number, year: number): Promise<number | null>;
   getLastNMonthsReports(userId: number, n: number): Promise<IReportAnalysis[]>;
   getReportsBefore(
     userId: number,
@@ -119,6 +124,25 @@ export class DashboardRepository implements IDashboardRepository {
     return entity?.id ?? null;
   }
 
+  async getPreviousClosingBalance(
+    userId: number,
+    month: number,
+    year: number
+  ): Promise<number | null> {
+    const rows: Array<{ closing_balance: string | null }> = await this.dataSource.query(
+      `SELECT r.closing_balance
+         FROM reportanalysis r
+         JOIN user_pay_day previous
+           ON previous.user_id = r.user_id AND previous.pay_month = $2
+         JOIN user_pay_day current
+           ON current.user_id = r.user_id AND current.pay_month = $3
+          AND current.previous_pay_day = previous.current_pay_day
+        WHERE r.user_id = $1 AND r.report_date >= $2 AND r.report_date < $3`,
+      [userId, monthKey(year, month - 1), monthKey(year, month)]
+    );
+    return rows[0] ? toNullableNumber(rows[0].closing_balance) : null;
+  }
+
   async getLastNMonthsReports(userId: number, n: number): Promise<IReportAnalysis[]> {
     const reports = await this.reportAnalysisRepository.find({
       where: { user_id: userId },
@@ -192,6 +216,8 @@ export class DashboardRepository implements IDashboardRepository {
       Category: t.category,
       Merchant: t.merchant,
       Type: TransactionType[t.type as keyof typeof TransactionType],
+      BalanceChange: toNullableNumber(t.balance_change),
+      BalanceAfter: toNullableNumber(t.balance_after),
     }));
 
     return {
@@ -199,6 +225,8 @@ export class DashboardRepository implements IDashboardRepository {
       TotalIncome: Number(report.total_income),
       TotalExpenses: Number(report.total_expenses),
       TotalSavings: Number(report.total_savings),
+      OpeningBalance: toNullableNumber(report.opening_balance),
+      ClosingBalance: toNullableNumber(report.closing_balance),
       CategorySummaries: this.compileCategorySummary(transactionList),
     };
   }
@@ -219,28 +247,23 @@ export class DashboardRepository implements IDashboardRepository {
       const year = reportDate.getUTCFullYear();
 
       const existing = await this.findReportEntityForMonth(userId, month, year);
-      const reportDateValue = toUtcDateString(reportDate) as unknown as Date;
+      const reportFields = {
+        report_date: toUtcDateString(reportDate) as unknown as Date,
+        total_income: reportAnalysis.TotalIncome,
+        total_expenses: reportAnalysis.TotalExpenses,
+        total_savings: reportAnalysis.TotalSavings,
+        opening_balance: reportAnalysis.OpeningBalance ?? null,
+        closing_balance: reportAnalysis.ClosingBalance ?? null,
+      };
 
       let reportId: number;
       if (existing) {
         reportId = existing.id;
         await this.transactionRepository.delete({ report_analysis_id: reportId });
-        await this.reportAnalysisRepository.save({
-          id: reportId,
-          report_date: reportDateValue,
-          total_income: reportAnalysis.TotalIncome,
-          total_expenses: reportAnalysis.TotalExpenses,
-          total_savings: reportAnalysis.TotalSavings,
-        });
+        await this.reportAnalysisRepository.save({ id: reportId, ...reportFields });
         console.log(`Report updated for ${year}-${month}`);
       } else {
-        const report = await this.reportAnalysisRepository.save({
-          user_id: userId,
-          report_date: reportDateValue,
-          total_income: reportAnalysis.TotalIncome,
-          total_expenses: reportAnalysis.TotalExpenses,
-          total_savings: reportAnalysis.TotalSavings,
-        });
+        const report = await this.reportAnalysisRepository.save({ user_id: userId, ...reportFields });
         reportId = report.id;
         console.log(`Report created for ${year}-${month}`);
       }
@@ -257,6 +280,8 @@ export class DashboardRepository implements IDashboardRepository {
           category: transaction.Category || '',
           merchant: transaction.Merchant || '',
           type: transaction.Type || '',
+          balance_change: transaction.BalanceChange ?? null,
+          balance_after: transaction.BalanceAfter ?? null,
         };
       });
 

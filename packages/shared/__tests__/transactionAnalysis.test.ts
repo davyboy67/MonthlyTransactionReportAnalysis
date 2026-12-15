@@ -125,10 +125,21 @@ describe("getDrawdown", () => {
   const AFTER_CYCLE = new Date(2026, 2, 1);
   const MID_CYCLE = new Date(2026, 1, 3);
 
-  const drawdown = (transactions: ITransaction[], totalIncome = 1000, today = AFTER_CYCLE) =>
+  const drawdown = (
+    transactions: ITransaction[],
+    totalIncome = 1000,
+    today = AFTER_CYCLE,
+    openingBalance: number | null = null,
+  ) =>
     getDrawdown(
-      [makeSummary("All", 0, transactions)],
-      totalIncome,
+      {
+        Date: new Date(Date.UTC(2026, 1, 28)),
+        TotalIncome: totalIncome,
+        TotalExpenses: 0,
+        TotalSavings: 0,
+        OpeningBalance: openingBalance,
+        CategorySummaries: [makeSummary("All", 0, transactions)],
+      },
       PREVIOUS_PAY_DATE,
       NEXT_PAY_DATE,
       today,
@@ -136,6 +147,69 @@ describe("getDrawdown", () => {
 
   const pointOn = (points: ReturnType<typeof drawdown>, day: Date) =>
     points.find(p => p.date.getTime() === day.getTime());
+
+  describe("with the statement's balances", () => {
+    const fromBalance = (transactions: ITransaction[], openingBalance: number, today?: Date) =>
+      drawdown(transactions, 1000, today, openingBalance);
+    const paid = { ...salary, BalanceChange: 1000 };
+    const spent = (day: Date, amount: number) => ({ ...expense(day, amount), BalanceChange: -amount });
+
+    it("starts from the opening balance rather than zero", () => {
+      const points = fromBalance([paid, spent(new Date(2026, 0, 28), 300)], 500);
+
+      expect(points[0].remaining).toBe(1500);
+      expect(points[1].remaining).toBe(1500);
+      expect(points[2].remaining).toBe(1200);
+    });
+
+    it("ends on the last transaction even after the cycle is over", () => {
+      const points = fromBalance([paid, spent(new Date(2026, 0, 28), 300)], 500);
+
+      expect(points).toHaveLength(30);
+      expect(points[2].remaining).toBe(1200);
+      expect(points[3].remaining).toBeNull();
+    });
+
+    it("places a stored date on its own calendar day", () => {
+      const stored = { ...paid, Date: "2026-01-26" as unknown as Date };
+
+      expect(fromBalance([stored], 500)[0].remaining).toBe(1500);
+    });
+
+    it("does not bring income forward to the first day", () => {
+      const points = fromBalance([
+        spent(new Date(2026, 0, 26), 200),
+        { ...paid, Date: new Date(2026, 0, 27) },
+      ], 50);
+
+      expect(points[0].remaining).toBe(-150);
+      expect(points[1].remaining).toBe(850);
+    });
+
+    it("keeps a refund as money in after it is moved to a spending category", () => {
+      const refund = { ...expense(new Date(2026, 0, 28), 349), BalanceChange: 349 };
+
+      const points = fromBalance([paid, refund], 0);
+
+      expect(points[2].remaining).toBe(1349);
+    });
+
+    it("treats a zero opening balance as known", () => {
+      const points = fromBalance([
+        spent(new Date(2026, 0, 26), 200),
+        { ...paid, Date: new Date(2026, 0, 27) },
+      ], 0);
+
+      expect(points[0].remaining).toBe(-200);
+    });
+
+    it("stops the line at the last transaction while the cycle is running", () => {
+      const points = fromBalance([paid], 500, MID_CYCLE);
+
+      expect(points[0].remaining).toBe(1500);
+      expect(points[1].remaining).toBeNull();
+    });
+  });
 
   it("has one point per day from the previous pay date to the day before the next", () => {
     const points = drawdown([salary]);

@@ -30,6 +30,12 @@ export class ReportAnalysis {
   @Column({ type: "decimal", precision: 10, scale: 2 })
   total_savings!: number;
 
+  @Column({ type: "decimal", precision: 12, scale: 2, nullable: true })
+  opening_balance!: number | null;
+
+  @Column({ type: "decimal", precision: 12, scale: 2, nullable: true })
+  closing_balance!: number | null;
+
   @Column({ type: "integer", nullable: true })
   budget_id!: number | null;
 

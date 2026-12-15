@@ -144,8 +144,7 @@ export class ReportEmailService {
     const payDays = await this.dashboardRepo.resolvePayDays(userId, month, year);
     if (!payDays) return [];
     return getDrawdown(
-      report.CategorySummaries,
-      report.TotalIncome,
+      report,
       payDateInMonth(year, month - 2, payDays.previousMonth),
       payDateInMonth(year, month - 1, payDays.targetMonth)
     );

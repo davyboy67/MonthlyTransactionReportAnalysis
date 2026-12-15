@@ -68,7 +68,10 @@ describe('Dashboard API Routes', () => {
 
   describe('GET /GetReportForMonth', () => {
     it('should return the report for a valid month/year', async () => {
-      mockService.getReportForMonth.mockResolvedValue({ ReportAnalysis: sampleReport });
+      mockService.getReportForMonth.mockResolvedValue({
+        ReportAnalysis: sampleReport,
+        PreviousClosingBalance: null,
+      });
 
       const response = await request(app).get('/api/v1/GetReportForMonth?month=3&year=2024');
 

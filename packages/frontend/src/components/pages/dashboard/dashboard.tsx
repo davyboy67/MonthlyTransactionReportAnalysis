@@ -60,6 +60,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   const { month: selectedMonth, year: selectedYear, isCurrentMonth: isOnCurrentMonth } = selection;
 
   const [reportAnalysis, setReportAnalysis] = useState<IReportAnalysis | null>(null);
+  const [previousClosingBalance, setPreviousClosingBalance] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
@@ -108,7 +109,10 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
     apiClient
       .getReportForMonth(selectedMonth, selectedYear)
       .then(response => {
-        if (!cancelled) setReportAnalysis(response.ReportAnalysis);
+        if (!cancelled) {
+          setReportAnalysis(response.ReportAnalysis);
+          setPreviousClosingBalance(response.PreviousClosingBalance ?? null);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -156,16 +160,15 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
         throw new Error('Failed to process file');
       }
 
-      setReportAnalysis(response.ReportAnalysis);
+      setReportRefresh(n => n + 1);
     } catch (err) {
+      setLoading(false);
       console.error('Error processing file:', err);
       const message = toApiError(err).error;
       setUploadError(
         message ??
           'We could not read that file. Check it is a CSV exported from your bank, then try again.'
       );
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -299,6 +302,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
           totalIncome={reportAnalysis.TotalIncome}
           totalExpenses={reportAnalysis.TotalExpenses}
           totalSavings={reportAnalysis.TotalSavings}
+          closingBalance={reportAnalysis.ClosingBalance ?? null}
         />
 
         <ChartGrid>
@@ -306,7 +310,12 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
           <CategorySummary summaries={categorySummaries} month={monthlySummary.month} revealIndex={1} />
         </ChartGrid>
 
-        <DrawdownChart report={reportAnalysis} month={selectedMonth} year={selectedYear} />
+        <DrawdownChart
+          report={reportAnalysis}
+          previousClosingBalance={previousClosingBalance}
+          month={selectedMonth}
+          year={selectedYear}
+        />
 
         <IncomeBreakdown sources={incomeSources} />
 

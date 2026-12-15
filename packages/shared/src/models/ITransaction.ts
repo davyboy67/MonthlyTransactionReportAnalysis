@@ -7,6 +7,8 @@ export interface ITransaction {
   Category: string;
   Merchant?: string;
   Type: TransactionType;
+  BalanceChange?: number | null;
+  BalanceAfter?: number | null;
 }
 
 export enum TransactionType {

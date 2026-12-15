@@ -191,13 +191,12 @@ function renderLine(points: LinePoint[]): string {
   const plotH = bottom - top;
   const values = points.flatMap(p => (p.value === null ? [] : [p.value]));
   const minV = Math.min(0, ...values);
-  const maxV = Math.max(1, ...values);
+  const maxV = Math.max(minV < 0 ? 0 : 1, ...values);
   const x = (i: number) =>
     axisW + (points.length <= 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
   const y = (v: number) => top + ((maxV - v) / (maxV - minV)) * plotH;
 
-  const ticks = [maxV, (maxV + minV) / 2, minV];
-  if (minV < 0) ticks.push(0);
+  const ticks = [...new Set([maxV, (maxV + minV) / 2, minV, 0])];
   const grid = ticks
     .map(
       v => `

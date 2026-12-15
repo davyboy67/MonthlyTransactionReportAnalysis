@@ -1,6 +1,14 @@
-import { BankStatementParser, buildTransaction, collectTransactions } from './bankStatementParser';
+import {
+  BankStatementParser,
+  buildTransaction,
+  collectTransactions,
+  runningBalances,
+  withBalances,
+} from './bankStatementParser';
 
 const TRANSACTION_RECORD = 'HIST';
+const OPENING_RECORD = 'OPEN';
+const CLOSING_RECORD = 'CLOSE';
 
 const COMPACT_DATE = /^\d{8}$/;
 
@@ -21,8 +29,12 @@ function parseCompactDate(value: string): Date {
   return date;
 }
 
-export const parseStandardBankStatement: BankStatementParser = rows =>
-  collectTransactions(
+function parseBalanceRecord(rows: string[][], record: string): number {
+  return parseFloat(rows.find(row => row[2] === record)?.[3] ?? '');
+}
+
+export const parseStandardBankStatement: BankStatementParser = rows => {
+  const transactions = collectTransactions(
     rows.filter(row => row[0] === TRANSACTION_RECORD),
     row =>
       buildTransaction(
@@ -31,3 +43,11 @@ export const parseStandardBankStatement: BankStatementParser = rows =>
         parseFloat(row[3])
       )
   );
+  const openingBalance = parseBalanceRecord(rows, OPENING_RECORD);
+  const balances = runningBalances(openingBalance, transactions);
+  const addsUp = balances[balances.length - 1] === parseBalanceRecord(rows, CLOSING_RECORD);
+
+  return addsUp
+    ? { transactions: withBalances(transactions, balances), openingBalance }
+    : { transactions, openingBalance: null };
+};

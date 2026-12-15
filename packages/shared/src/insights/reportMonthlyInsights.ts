@@ -97,6 +97,7 @@ export interface RecurringPayment {
 
 export interface DrawdownInsight {
   points: DrawdownPoint[];
+  openingBalance: number | null;
   halfway: { date: Date; percentOfIncome: number } | null;
   usualHalfwayPercent: number | null;
   remainingAtEnd: number | null;
@@ -338,6 +339,7 @@ function halfwayOf(points: DrawdownPoint[]): { date: Date; percentOfIncome: numb
 }
 
 function getDrawdownInsight(
+  openingBalance: number | null,
   currentDrawdown: DrawdownPoint[],
   historyDrawdowns: DrawdownPoint[][]
 ): DrawdownInsight | null {
@@ -351,6 +353,7 @@ function getDrawdownInsight(
 
   return {
     points: currentDrawdown,
+    openingBalance,
     halfway: halfwayOf(currentDrawdown),
     usualHalfwayPercent: pastHalfways.length > 0 ? mean(pastHalfways) : null,
     remainingAtEnd: plotted.length > 0 ? plotted[plotted.length - 1].remaining : null,
@@ -382,7 +385,7 @@ export function buildMonthlyInsights(input: MonthlyInsightsInput): MonthlyInsigh
     categoryDecreases: decreases,
     budget: getBudgetInsight(current, budget),
     recurringPayments: getRecurringPayments(current, history),
-    drawdown: getDrawdownInsight(currentDrawdown, historyDrawdowns),
+    drawdown: getDrawdownInsight(current.OpeningBalance ?? null, currentDrawdown, historyDrawdowns),
     incomeSources: getIncomeSources(current.CategorySummaries).slice(0, MAX_INCOME_SOURCES),
   };
 }

@@ -50,7 +50,7 @@ describe("StatementExtractionService (unit)", () => {
     });
   });
 
-  describe("compileTransactionList", () => {
+  describe("parseStatement", () => {
     const fnbRows = (...rows: string[][]): string[][] => [
       ["meta1"], ["meta2"], ["meta3"], ["meta4"], ["meta5"], ["meta6"],
       ["Date", "Amount", "Balance", "Description"],
@@ -58,7 +58,7 @@ describe("StatementExtractionService (unit)", () => {
     ];
 
     it("should parse FNB rows when FNB is selected", async () => {
-      const result = await service.compileTransactionList(
+      const { transactions: result } = await service.parseStatement(
         fnbRows(["2026/02/10", "-50.75", "1000", "Groceries"]),
         Bank.FNB
       );
@@ -69,7 +69,7 @@ describe("StatementExtractionService (unit)", () => {
     });
 
     it("should parse Standard Bank rows when Standard Bank is selected", async () => {
-      const result = await service.compileTransactionList(
+      const { transactions: result } = await service.parseStatement(
         [
           ["", "0", "OPEN", "475.15", "OPEN BALANCE", "", "0", "0"],
           ["HIST", "20260210", "", "-50.75", "PURCHASE", "Groceries", "1581", "0"],
@@ -83,7 +83,7 @@ describe("StatementExtractionService (unit)", () => {
     });
 
     it("should read nothing from a file that does not match the selected bank", async () => {
-      const result = await service.compileTransactionList(
+      const { transactions: result } = await service.parseStatement(
         fnbRows(["2026/02/10", "-50.75", "1000", "Groceries"]),
         Bank.StandardBank
       );
@@ -92,7 +92,7 @@ describe("StatementExtractionService (unit)", () => {
     });
 
     it("should return an empty list for an empty array", async () => {
-      const result = await service.compileTransactionList([], Bank.FNB);
+      const { transactions: result } = await service.parseStatement([], Bank.FNB);
 
       expect(result).toEqual([]);
     });

@@ -266,7 +266,7 @@ export const apiClient = {
   getReportForMonth: async (
     month: number,
     year: number
-  ): Promise<{ ReportAnalysis: IReportAnalysis | null }> => {
+  ): Promise<{ ReportAnalysis: IReportAnalysis | null; PreviousClosingBalance: number | null }> => {
     try {
       const response = await api.get(`/GetReportForMonth`, {
         params: { month, year },

@@ -22,8 +22,8 @@ export function formatZar(value: number, fractionDigits = 2): string {
   return `R ${zarFormatter(fractionDigits).format(value)}`;
 }
 
-export function formatRand(value: number): string {
-  return value < 0 ? `-${formatZar(-value, 0)}` : formatZar(value, 0);
+export function formatRand(value: number, fractionDigits = 0): string {
+  return value < 0 ? `-${formatZar(-value, fractionDigits)}` : formatZar(value, fractionDigits);
 }
 
 export function formatRandChange(value: number): string {

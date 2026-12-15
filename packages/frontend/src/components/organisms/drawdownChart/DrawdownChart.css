@@ -1,3 +1,9 @@
+.drawdown-notice {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
 /* Matches the shadcn ChartTooltipContent look; this chart needs extra rows. */
 .drawdown-tooltip {
   display: grid;

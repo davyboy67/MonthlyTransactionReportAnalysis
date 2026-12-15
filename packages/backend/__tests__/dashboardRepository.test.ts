@@ -68,6 +68,28 @@ describe('DashboardRepository', () => {
       });
     });
 
+    it('should read balances as numbers and keep missing ones null', async () => {
+      const transaction = { id: 1, date: '2024-03-01', amount: '50.00', category: 'Groceries', type: 'Expense' };
+      mockQueryBuilder.getOne.mockResolvedValue({
+        id: 1,
+        report_date: new Date('2024-03-31'),
+        opening_balance: '0.00',
+        closing_balance: null,
+        transactions: [
+          { ...transaction, balance_change: '-50.00', balance_after: '-50.00' },
+          { ...transaction, id: 2, balance_change: null, balance_after: null },
+        ],
+      });
+
+      const result = await repository.getReportForMonth(USER_ID, 3, 2024);
+
+      expect(result).toMatchObject({ OpeningBalance: 0, ClosingBalance: null });
+      expect(result?.CategorySummaries[0].Transactions).toMatchObject([
+        { BalanceChange: -50, BalanceAfter: -50 },
+        { BalanceChange: null, BalanceAfter: null },
+      ]);
+    });
+
     it('should return null from getReportForMonth when nothing matches', async () => {
       mockQueryBuilder.getOne.mockResolvedValue(null);
 
@@ -97,6 +119,25 @@ describe('DashboardRepository', () => {
       const id = await repository.getReportIdForMonth(USER_ID, 3, 2024);
 
       expect(id).toBeNull();
+    });
+  });
+
+  describe('getPreviousClosingBalance', () => {
+    it('should look up the month before, across the year end', async () => {
+      mockDataSource.query.mockResolvedValue([{ closing_balance: '311.78' }]);
+
+      const balance = await repository.getPreviousClosingBalance(USER_ID, 1, 2026);
+
+      expect(balance).toBe(311.78);
+      expect(mockDataSource.query.mock.calls[0][1]).toEqual([USER_ID, '2025-12-01', '2026-01-01']);
+    });
+
+    it('should be null when that month has no report or no balance', async () => {
+      mockDataSource.query.mockResolvedValueOnce([]);
+      mockDataSource.query.mockResolvedValueOnce([{ closing_balance: null }]);
+
+      expect(await repository.getPreviousClosingBalance(USER_ID, 3, 2026)).toBeNull();
+      expect(await repository.getPreviousClosingBalance(USER_ID, 3, 2026)).toBeNull();
     });
   });
 
@@ -204,6 +245,43 @@ describe('DashboardRepository', () => {
       expect(mockTransactionRepo.delete).toHaveBeenCalledWith({ report_analysis_id: 55 });
       expect(mockReportAnalysisRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 55 })
+      );
+    });
+
+    it('should persist the balances of the report and its transactions', async () => {
+      mockQueryBuilder.getOne.mockResolvedValue(null);
+      mockReportAnalysisRepo.save.mockResolvedValue({ id: 1 });
+      mockTransactionRepo.save.mockResolvedValue({});
+      const [food] = reportAnalysis.CategorySummaries;
+
+      await repository.saveDashboardDetails(USER_ID, {
+        ...reportAnalysis,
+        OpeningBalance: 0,
+        ClosingBalance: -100,
+        CategorySummaries: [
+          {
+            ...food,
+            Transactions: [{ ...food.Transactions[0], BalanceChange: -100, BalanceAfter: -100 }],
+          },
+        ],
+      });
+
+      expect(mockReportAnalysisRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ opening_balance: 0, closing_balance: -100 })
+      );
+      expect(mockTransactionRepo.save.mock.calls[0][0][0]).toEqual(
+        expect.objectContaining({ balance_change: -100, balance_after: -100 })
+      );
+    });
+
+    it('should clear the old balances when the new statement has none', async () => {
+      mockQueryBuilder.getOne.mockResolvedValue({ id: 55 });
+      mockTransactionRepo.save.mockResolvedValue({});
+
+      await repository.saveDashboardDetails(USER_ID, reportAnalysis);
+
+      expect(mockReportAnalysisRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 55, opening_balance: null, closing_balance: null })
       );
     });
   });

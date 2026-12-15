@@ -6,7 +6,6 @@ import {
   StatementDataObject,
   IStatementExtractionService,
   IDataAnalysisService,
-  ITransaction,
   CyclePayDays,
   EmptyStatementError,
   TransactionType,
@@ -73,8 +72,11 @@ export class DashboardService implements IDashboardService {
     month: number,
     year: number
   ): Promise<DashboardDetailsResponse> {
-    const reportAnalysis = await this.dashboardRepository.getReportForMonth(userId, month, year);
-    return { ReportAnalysis: reportAnalysis };
+    const [reportAnalysis, previousClosingBalance] = await Promise.all([
+      this.dashboardRepository.getReportForMonth(userId, month, year),
+      this.dashboardRepository.getPreviousClosingBalance(userId, month, year),
+    ]);
+    return { ReportAnalysis: reportAnalysis, PreviousClosingBalance: previousClosingBalance };
   }
 
   async getTrendAnalysis(userId: number, months: number): Promise<{ reports: IReportAnalysis[] }> {
@@ -139,8 +141,8 @@ export class DashboardService implements IDashboardService {
     const csvData = await this.statementExtractionService.getStatementData(statementObject);
     console.log('csv content extracted');
 
-    const transactions: ITransaction[] =
-      await this.statementExtractionService.compileTransactionList(csvData, bank);
+    const { transactions, openingBalance } =
+      await this.statementExtractionService.parseStatement(csvData, bank);
     console.log('transactions compiled');
 
     if (transactions.length === 0) {
@@ -151,7 +153,8 @@ export class DashboardService implements IDashboardService {
       month,
       year,
       transactions,
-      payDays
+      payDays,
+      openingBalance
     );
     console.log(`report analysis object compiled for ${year}-${month}`);
 
@@ -162,6 +165,8 @@ export class DashboardService implements IDashboardService {
       TotalIncome: analysedReportAnalysis.TotalIncome,
       TotalExpenses: analysedReportAnalysis.TotalExpenses,
       TotalSavings: analysedReportAnalysis.TotalSavings,
+      OpeningBalance: analysedReportAnalysis.OpeningBalance,
+      ClosingBalance: analysedReportAnalysis.ClosingBalance,
       CategorySummaries: analysedReportAnalysis.CategorySummaries.map(summary => ({
         CategoryName: summary.CategoryName,
         Merchants: summary.Merchants,
@@ -173,6 +178,8 @@ export class DashboardService implements IDashboardService {
           Category: t.Category,
           Merchant: t.Merchant || '',
           Type: t.Type,
+          BalanceChange: t.BalanceChange,
+          BalanceAfter: t.BalanceAfter,
         })),
       })),
     };

@@ -2,8 +2,8 @@ import fs from "fs";
 import path from "path";
 import { Bank } from "../models/Bank";
 import { IStatementExtractionService } from "./IstatementExtractionService";
-import { ITransaction } from "../models/ITransaction";
 import { getBankStatementParser } from "./statementParsers/bankParserRegistry";
+import { ParsedStatement } from "./statementParsers/bankStatementParser";
 
 
 export type StatementDataObject = {
@@ -55,7 +55,7 @@ export class StatementExtractionService implements IStatementExtractionService {
     return [];
   }
 
-  async compileTransactionList(data: string[][], bank: Bank): Promise<ITransaction[]> {
+  async parseStatement(data: string[][], bank: Bank): Promise<ParsedStatement> {
     return getBankStatementParser(bank)(data);
   }
 }

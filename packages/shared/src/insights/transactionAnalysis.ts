@@ -1,6 +1,6 @@
 import { TransactionType } from '../models/ITransaction';
 import type { ITransaction } from '../models/ITransaction';
-import type { ICategorySummary } from '../models/IReportAnalysis';
+import type { ICategorySummary, IReportAnalysis } from '../models/IReportAnalysis';
 
 export interface TopTransaction {
   date: Date;
@@ -41,8 +41,12 @@ export interface DrawdownPoint {
 const SPENT_MILESTONE_PERCENTS = [25, 50, 75];
 const MIN_INCOME_MILESTONE_SHARE = 0.05;
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 function startOfDay(value: Date | string): Date {
-  const date = new Date(value);
+  // A bare date parses as UTC midnight, which is the previous day anywhere west of UTC.
+  const isDateOnly = typeof value === 'string' && DATE_ONLY.test(value);
+  const date = new Date(isDateOnly ? `${value}T00:00:00` : value);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
@@ -105,21 +109,48 @@ export function isSpendingCategory(name: string): boolean {
   return !isIncomeCategory(name) && name.toLowerCase().trim() !== 'savings';
 }
 
+const BALANCE_TEXT = {
+  title: 'Account balance',
+  description: 'Money in the account at the end of each day between pay days',
+  remaining: 'Balance',
+  aboveZero: 'in the account on',
+  belowZero: 'overdrawn on',
+};
+
+const ESTIMATE_TEXT = {
+  title: 'Income drawdown (estimate)',
+  description: 'Income left as money comes in and spending and savings go out between pay days',
+  remaining: 'Income left',
+  aboveZero: 'of income left on',
+  belowZero: 'overspent by',
+};
+
+export function drawdownText(openingBalance: number | null): typeof BALANCE_TEXT {
+  return openingBalance === null ? ESTIMATE_TEXT : BALANCE_TEXT;
+}
+
+function addToDay(byDay: Map<string, number>, key: string, amount: number): void {
+  byDay.set(key, (byDay.get(key) ?? 0) + amount);
+}
+
 export function getDrawdown(
-  categorySummaries: ICategorySummary[],
-  totalIncome: number,
+  report: IReportAnalysis,
   previousPayDate: Date,
   nextPayDate: Date,
   today: Date = new Date()
 ): DrawdownPoint[] {
-  const transactions = categorySummaries.flatMap(s => s.Transactions || []);
+  const totalIncome = report.TotalIncome;
+  const transactions = (report.CategorySummaries ?? []).flatMap(s => s.Transactions || []);
   if (transactions.length === 0) return [];
 
   const outflowByDay = new Map<string, number>();
   const incomeByDay = new Map<string, number>();
+  const balanceChangeByDay = new Map<string, number>();
   let firstIncomeDay: Date | null = null;
   for (const t of transactions) {
     const day = startOfDay(t.Date);
+    const key = dayKey(day);
+    addToDay(balanceChangeByDay, key, t.BalanceChange ?? 0);
     let byDay: Map<string, number>;
     if (t.Type === TransactionType.Income) {
       byDay = incomeByDay;
@@ -129,8 +160,7 @@ export function getDrawdown(
     } else {
       continue;
     }
-    const key = dayKey(day);
-    byDay.set(key, (byDay.get(key) ?? 0) + t.Amount);
+    addToDay(byDay, key, t.Amount);
   }
   const firstIncomeKey = firstIncomeDay ? dayKey(firstIncomeDay) : null;
 
@@ -140,10 +170,13 @@ export function getDrawdown(
   const halfwayKey = dayKey(addDays(payDate, Math.floor(cycleDays / 2)));
 
   const end = addDays(closingPayDate, -1);
+  let balance = report.OpeningBalance ?? null;
   const cycleIsOver = end < startOfDay(today);
-  const lastPlottedDay = cycleIsOver
-    ? end
-    : new Date(Math.max(...transactions.map(t => startOfDay(t.Date).getTime())));
+  // A real balance is only known up to the last transaction: the file may stop before the cycle does.
+  const lastPlottedDay =
+    cycleIsOver && balance === null
+      ? end
+      : new Date(Math.max(...transactions.map(t => startOfDay(t.Date).getTime())));
   const pendingPercents = totalIncome > 0 ? [...SPENT_MILESTONE_PERCENTS] : [];
 
   const points: DrawdownPoint[] = [];
@@ -173,7 +206,13 @@ export function getDrawdown(
       milestones.push({ kind: 'halfway', percentOfIncome: (spent / totalIncome) * 100 });
     }
 
-    points.push({ date: day, spent, remaining: roundCents(received - spent), milestones });
+    if (balance !== null) balance = roundCents(balance + (balanceChangeByDay.get(key) ?? 0));
+    points.push({
+      date: day,
+      spent,
+      remaining: balance ?? roundCents(received - spent),
+      milestones,
+    });
   }
 
   return points;
