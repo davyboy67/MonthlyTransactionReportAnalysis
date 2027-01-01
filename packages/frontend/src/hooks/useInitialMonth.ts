@@ -3,7 +3,6 @@ import { apiClient } from '@transaction-report/shared';
 import { monthFromUrl, toMonthYear } from './useMonthSelection';
 import type { MonthYear } from './useMonthSelection';
 
-/** The month in the URL, else the latest report's month. Null while that is being looked up. */
 export function useInitialMonth(): MonthYear | null {
   const [initial, setInitial] = useState(monthFromUrl);
 

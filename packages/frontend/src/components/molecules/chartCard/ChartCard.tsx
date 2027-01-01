@@ -5,7 +5,6 @@ import './ChartCard.css';
 interface ChartCardProps {
   title: string;
   description: string;
-  /** The dates the chart covers, shown under it. */
   period?: string;
   /** Spans both columns of a ChartGrid. */
   wide?: boolean;

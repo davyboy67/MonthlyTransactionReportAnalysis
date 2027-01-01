@@ -6,7 +6,6 @@ import "./Tabs.css";
 interface Tab<T extends string> {
   id: T;
   label: string;
-  /** Replaces the label where the tabs become a bottom bar. */
   shortLabel: string;
   icon: TablerIcon;
 }
