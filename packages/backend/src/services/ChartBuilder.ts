@@ -10,7 +10,6 @@ const MAX_VERTICAL_BAR_WIDTH = 56;
 // A PDF page is white, so the light theme is correct here regardless of which
 // theme the user has selected in the app.
 const T = THEME;
-const PALETTE = T.palette;
 const GREEN = T.income;
 const RED = T.expenses;
 const GREY = T.borderStrong;
@@ -26,7 +25,7 @@ export interface VerticalBarItem {
 export interface HorizontalBarItem {
   label: string;
   value: number;
-  color?: string;
+  color: string;
 }
 
 export interface ComparisonBarItem {
@@ -96,7 +95,7 @@ function renderVerticalBar(items: VerticalBarItem[]): string {
       const x = gap + i * (barW + gap);
       const y = baseline - bH;
       return `
-    <rect x="${x}" y="${y}" width="${barW}" height="${bH}" rx="4" fill="${item.color}" opacity="0.9"/>
+    <rect x="${x}" y="${y}" width="${barW}" height="${bH}" rx="4" fill="${item.color}"/>
     <text x="${x + barW / 2}" y="${baseline + 14}" text-anchor="middle" font-family="Helvetica" font-size="9" fill="${MUTED}">${escapeHtml(item.label)}</text>
     <text x="${x + barW / 2}" y="${baseline + 26}" text-anchor="middle" font-family="Helvetica-Bold" font-size="8" fill="${TEXT}">${escapeHtml(fmt(item.value))}</text>`;
     })
@@ -121,14 +120,10 @@ function renderHorizontalBar(items: HorizontalBarItem[]): string {
     .map((item, i) => {
       const bW = Math.max(Math.round((item.value / maxVal) * barAreaW), 2);
       const barY = i * rowH + (rowH - barH) / 2;
-      // Positional fallback, because this renderer also draws income sources,
-      // whose labels are merchant names rather than categories. Callers that do
-      // pass categories supply a stable colour via `item.color`.
-      const color = item.color ?? PALETTE[i % PALETTE.length];
       return `
     <text x="0" y="${barY + 11}" font-family="Helvetica" font-size="10" fill="${TEXT}">${escapeHtml(clip(item.label, 18))}</text>
     <rect x="${labelW}" y="${barY}" width="${barAreaW}" height="${barH}" rx="3" fill="${GREY}" opacity="0.5"/>
-    <rect x="${labelW}" y="${barY}" width="${bW}" height="${barH}" rx="3" fill="${color}" opacity="0.9"/>
+    <rect x="${labelW}" y="${barY}" width="${bW}" height="${barH}" rx="3" fill="${item.color}"/>
     <text x="${labelW + barAreaW + 6}" y="${barY + 11}" font-family="Helvetica" font-size="9" fill="${MUTED}">${escapeHtml(fmt(item.value))}</text>`;
     })
     .join('');
@@ -170,7 +165,7 @@ function renderHorizontalComparison(items: ComparisonBarItem[]): string {
       return `
     <text x="0" y="${barY + 9}" font-family="Helvetica" font-size="10" fill="${TEXT}">${escapeHtml(clip(item.label, 18))}</text>
     <rect x="${labelW}" y="${barY}" width="${budgetW}" height="${trackH}" rx="3" fill="${GREY}" opacity="0.6"/>
-    <rect x="${labelW}" y="${barY}" width="${actualW}" height="${trackH}" rx="3" fill="${fillColor}" opacity="0.85"/>
+    <rect x="${labelW}" y="${barY}" width="${actualW}" height="${trackH}" rx="3" fill="${fillColor}"/>
     ${overLabel}
     <text x="${labelW}" y="${barY + trackH + 10}" font-family="Helvetica" font-size="8" fill="${MUTED}">${escapeHtml(fmt(item.actual))} / ${escapeHtml(fmt(item.budget))}</text>`;
     })
@@ -226,26 +221,27 @@ function renderLine(points: LinePoint[]): string {
     .join('');
 
   const markers = points
-    .map((p, i) =>
-      p.markers
+    .map((p, i) => {
+      const hasDot = p.markers.includes('spent');
+      return p.markers
         .map(marker => {
           if (marker === 'halfway') {
             return `
-    <line x1="${x(i)}" y1="${top}" x2="${x(i)}" y2="${bottom}" stroke="${MUTED}" stroke-width="0.75" stroke-dasharray="3 3"/>
+    <line x1="${x(i)}" y1="${top}" x2="${x(i)}" y2="${bottom}" stroke="${T.chart4}" stroke-width="0.75" stroke-dasharray="3 3"/>
     <text x="${x(i)}" y="${top - 4}" text-anchor="middle" font-family="Helvetica" font-size="8" fill="${MUTED}">Halfway</text>`;
           }
           if (p.value === null) return '';
           return marker === 'income'
-            ? `<circle cx="${x(i)}" cy="${y(p.value)}" r="4.5" fill="none" stroke="${GREEN}" stroke-width="1.5"/>`
-            : `<circle cx="${x(i)}" cy="${y(p.value)}" r="3" fill="${RED}"/>`;
+            ? `<circle cx="${x(i)}" cy="${y(p.value)}" r="${hasDot ? 6 : 4.5}" fill="${hasDot ? 'none' : T.surfaceCard}" stroke="${T.chart1}" stroke-width="1.5"/>`
+            : `<circle cx="${x(i)}" cy="${y(p.value)}" r="3" fill="${T.chart1}"/>`;
         })
-        .join('')
-    )
+        .join('');
+    })
     .join('');
 
   return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
   ${grid}
-  <path d="${path.trim()}" fill="none" stroke="${GREEN}" stroke-width="1.75"/>
+  <path d="${path.trim()}" fill="none" stroke="${T.chart1}" stroke-width="1.75"/>
   ${markers}
   ${xLabels}
 </svg>`;

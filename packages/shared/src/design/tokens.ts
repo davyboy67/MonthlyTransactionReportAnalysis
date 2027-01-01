@@ -41,8 +41,11 @@ export interface ThemeColors {
   savingsSoft: string;
   warningSoft: string;
 
-  /** Categorical series colours. Index order is stable; see categoryColors.ts. */
-  palette: readonly string[];
+  chart1: string;
+  chart2: string;
+  chart3: string;
+  chart4: string;
+  chart5: string;
 }
 
 export const THEME: ThemeColors = {
@@ -74,14 +77,9 @@ export const THEME: ThemeColors = {
   savingsSoft: '#EDF1FA',
   warningSoft: '#FAF3E6',
 
-  palette: [
-    '#2F6E4F', // 0 green
-    '#2B4FA8', // 1 blue
-    '#8A5A00', // 2 amber
-    '#A32B2B', // 3 red
-    '#5B3E9E', // 4 violet
-    '#1F6F7A', // 5 teal
-    '#A34F1E', // 6 orange
-    '#8E2E5C', // 7 pink
-  ],
+  chart1: '#1B1F27',
+  chart2: '#434A58',
+  chart3: '#6E7584',
+  chart4: '#9DA2AD',
+  chart5: '#C6C9D0',
 };

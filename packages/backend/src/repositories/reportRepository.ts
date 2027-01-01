@@ -30,7 +30,7 @@ export class ReportRepository implements IReportRepository {
 
   async findRecipient(userId: number): Promise<ReportRecipient | null> {
     const user = await this.usersRepository.findOne({ where: { user_id: userId } });
-    return user ? { email: user.email, firstName: user.first_name } : null;
+    return user ? { email: user.email, firstName: user.first_name.trim() } : null;
   }
 
   async findConfig(userId: number): Promise<ReportConfig | null> {

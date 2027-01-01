@@ -38,4 +38,3 @@ export * from './data/feedback';
 
 // Design tokens
 export * from './design/tokens';
-export * from './design/categoryColors';

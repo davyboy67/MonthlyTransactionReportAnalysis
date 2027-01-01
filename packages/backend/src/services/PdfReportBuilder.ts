@@ -11,7 +11,6 @@ import type {
 import {
   baselineIsConsecutive,
   buildHeadlines,
-  categoryColor,
   describeBaseline,
   describeBudgetBalance,
   formatDayMonth,
@@ -295,7 +294,7 @@ function drawMonthlyTrend(doc: Doc, insights: MonthlyInsights): void {
     items: insights.monthTotals.map(m => ({
       label: formatMonthShort(m.date),
       value: m.expenses,
-      color: m.isCurrent ? T.expenses : T.borderStrong,
+      color: m.isCurrent ? T.chart2 : T.chart5,
     })),
   };
   sectionHeading(
@@ -363,7 +362,7 @@ function drawSpendingCategories(doc: Doc, insights: MonthlyInsights): void {
     items: categories.map(c => ({
       label: c.name,
       value: c.amount,
-      color: categoryColor(c.name),
+      color: T.chart2,
     })),
   };
   sectionHeading(doc, 'Where your money went', 'Your biggest spending categories this month', chartHeight(config));
@@ -526,10 +525,9 @@ function drawRecurringPayments(doc: Doc, insights: MonthlyInsights): void {
 function drawIncomeSources(doc: Doc, insights: MonthlyInsights): void {
   if (insights.incomeSources.length === 0) return;
 
-  // Income sources are merchants, not categories, so they keep the positional colour.
   const config: ChartConfig = {
     type: 'horizontal-bar',
-    items: insights.incomeSources.map(s => ({ label: s.name, value: s.totalAmount })),
+    items: insights.incomeSources.map(s => ({ label: s.name, value: s.totalAmount, color: T.chart1 })),
   };
   sectionHeading(doc, 'Income sources', 'Where your income came from this month', chartHeight(config));
   embedChart(doc, config);

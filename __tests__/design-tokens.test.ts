@@ -59,6 +59,11 @@ const VAR_NAMES: Partial<Record<keyof ThemeColors, string>> = {
   expensesSoft: '--data-expenses-soft',
   savingsSoft: '--data-savings-soft',
   warningSoft: '--data-warning-soft',
+  chart1: '--chart-1',
+  chart2: '--chart-2',
+  chart3: '--chart-3',
+  chart4: '--chart-4',
+  chart5: '--chart-5',
 };
 
 describe('theme parity', () => {
@@ -67,16 +72,7 @@ describe('theme parity', () => {
   it.each(entries)('%s matches %s in tokens.css', (key, varName) => {
     const cssValue = readVar(varName);
     expect(cssValue).toBeDefined();
-    expect(cssValue).toBe((THEME[key] as string).toLowerCase());
-  });
-
-  it('has a palette of the expected length', () => {
-    expect(THEME.palette).toHaveLength(8);
-    expect(new Set(THEME.palette).size).toBe(8);
-  });
-
-  it('declares every palette entry as a valid hex', () => {
-    THEME.palette.forEach(hex => expect(hex).toMatch(/^#[0-9A-Fa-f]{6}$/));
+    expect(cssValue).toBe(THEME[key].toLowerCase());
   });
 });
 

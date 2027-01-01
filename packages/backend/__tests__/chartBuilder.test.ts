@@ -1,3 +1,4 @@
+import { THEME } from '@transaction-report/shared';
 import { buildChartSvg } from '../src/services/ChartBuilder';
 import type { LinePoint } from '../src/services/ChartBuilder';
 
@@ -25,6 +26,17 @@ describe('buildChartSvg — line', () => {
     expect(svg.match(/<circle/g)).toHaveLength(2);
     expect(svg).toContain('stroke-dasharray');
     expect(svg).toContain('>Halfway<');
+  });
+
+  it('draws the line and its markers in the ink the web chart uses', () => {
+    const svg = buildChartSvg({
+      type: 'line',
+      points: [point('1 Aug', 5000, ['income']), point('2 Aug', 2500, ['spent'])],
+    });
+
+    expect(svg).toMatch(new RegExp(`<path [^>]*stroke="${THEME.chart1}"`));
+    expect(svg).toMatch(new RegExp(`<circle [^>]*stroke="${THEME.chart1}"`));
+    expect(svg).toMatch(new RegExp(`<circle [^>]*fill="${THEME.chart1}"`));
   });
 
   it('adds a zero line when the balance goes negative', () => {

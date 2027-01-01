@@ -773,9 +773,10 @@ clears the session on any 401.
   payments behind each increase), budget, recurring payments and income sources, then page
   footers. Charts are SVG strings from `buildChartSvg(config)` replayed as vector shapes by
   `svg-to-pdfkit`; the budget chart is split into charts of 15 categories so it never runs over a
-  footer. Tables go through `drawTable`, which repeats the header row on each new page. Thresholds
-  (R 500 + 15% for a category change, 5% for a recurring price change, row caps) are named constants
-  at the top of `reportMonthlyInsights.ts`.
+  footer. Chart colours are the web's `--chart-*` scale, mirrored as `chart1`…`chart5` in `tokens.ts`;
+  only budget bars use the income and expenses colours, as on the Budgets tab. Tables go through
+  `drawTable`, which repeats the header row on each new page. Thresholds (R 500 + 15% for a
+  category change, 5% for a recurring price change, row caps) are named constants at the top of `reportMonthlyInsights.ts`.
 - **Report emails** (`ReportEmailService` + `EmailService`, scheduled by `ScheduledReportService`) —
   claims a `report_log` row, builds the PDF in memory, sends it via nodemailer's SES transport and discards it, then
   marks the row sent. The Report Overview's "Email this report" button sends the

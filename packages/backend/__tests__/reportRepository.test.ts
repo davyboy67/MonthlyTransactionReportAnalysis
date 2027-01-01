@@ -25,6 +25,17 @@ describe('ReportRepository', () => {
     } as unknown as DataSource);
   });
 
+  describe('findRecipient', () => {
+    it('should trim whitespace stored around the first name', async () => {
+      findOne.mockResolvedValue({ email: 'sam@example.com', first_name: 'Sam\t' });
+
+      await expect(repository.findRecipient(7)).resolves.toEqual({
+        email: 'sam@example.com',
+        firstName: 'Sam',
+      });
+    });
+  });
+
   describe('claimManualSend', () => {
     it("should lock the user's row, count, then insert an unsent manual row", async () => {
       transactionQuery
