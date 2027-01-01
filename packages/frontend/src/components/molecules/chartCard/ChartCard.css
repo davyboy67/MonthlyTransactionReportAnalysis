@@ -25,6 +25,12 @@
   color: var(--text-secondary);
 }
 
+.chart-card__period {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+}
+
 @media (max-width: 1024px) {
   .chart-grid {
     grid-template-columns: 1fr;

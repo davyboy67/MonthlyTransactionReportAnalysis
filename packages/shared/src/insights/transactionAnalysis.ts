@@ -113,16 +113,12 @@ const BALANCE_TEXT = {
   title: 'Account balance',
   description: 'Money in the account at the end of each day between pay days',
   remaining: 'Balance',
-  aboveZero: 'in the account on',
-  belowZero: 'overdrawn on',
 };
 
 const ESTIMATE_TEXT = {
   title: 'Income drawdown (estimate)',
   description: 'Income left as money comes in and spending and savings go out between pay days',
   remaining: 'Income left',
-  aboveZero: 'of income left on',
-  belowZero: 'overspent by',
 };
 
 export function drawdownText(openingBalance: number | null): typeof BALANCE_TEXT {

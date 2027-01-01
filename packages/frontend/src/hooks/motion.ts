@@ -1,5 +1,4 @@
 export const CHART_ANIMATION_MS = 900;
-export const COUNT_UP_MS = 700;
 
 let printing = false;
 

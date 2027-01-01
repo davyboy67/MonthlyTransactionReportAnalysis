@@ -105,6 +105,8 @@
   --radius-pill: 999px; /* never a container */
 
   --control-height: 2.5rem;
+  --touch-target: 2.75rem;
+  --bottom-bar-height: 0px; /* set in dashboard.css where the tabs become a bottom bar */
   --field-height: 3.75rem;
   --stat-pill-min-height: 8.5rem;
 

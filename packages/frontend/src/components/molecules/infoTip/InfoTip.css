@@ -19,3 +19,15 @@
 .info-tip:hover {
   color: var(--text-primary);
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .info-tip {
+    position: relative;
+  }
+
+  .info-tip::after {
+    content: '';
+    position: absolute;
+    inset: calc((1.5rem - var(--touch-target)) / 2);
+  }
+}

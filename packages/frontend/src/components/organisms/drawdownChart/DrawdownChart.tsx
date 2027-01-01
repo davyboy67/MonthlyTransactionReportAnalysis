@@ -24,6 +24,8 @@ import { AreaGradient } from '../../molecules/chartFrame/AreaGradient';
 import {
   AXIS_PROPS,
   CHART_MARGIN,
+  VALUE_AXIS_PROPS,
+  formatRandTick,
   REFERENCE_LABEL_STYLE,
   REFERENCE_LINE_PROPS,
   seriesAnimation,
@@ -62,10 +64,11 @@ function balanceNotice(
   previousClosingBalance: number | null,
   month: number
 ): string | null {
-  if (openingBalance === null) {
-    return "This is an estimate because the opening balance is not known. To see your real balance, upload a file that starts a few days before pay day. Uploading again resets this month's category changes.";
-  }
-  if (previousClosingBalance !== null && previousClosingBalance !== openingBalance) {
+  if (
+    openingBalance !== null &&
+    previousClosingBalance !== null &&
+    previousClosingBalance !== openingBalance
+  ) {
     const previousMonth = formatMonthName(month - 1);
     return `${previousMonth} closed on ${formatRand(previousClosingBalance, 2)}, but this month opens on ${formatRand(openingBalance, 2)}. Some transactions may have posted after you uploaded ${previousMonth}. Uploading it again adds them, but resets its category changes.`;
   }
@@ -107,12 +110,9 @@ export function DrawdownChart({
   if (points.length === 0) return null;
 
   const halfway = points.find(p => p.milestones.some(m => m.kind === 'halfway'));
-  const lastKnown = points.filter(p => p.remaining !== null).at(-1);
-  const left = lastKnown?.remaining ?? 0;
   const openingBalance = report.OpeningBalance ?? null;
   const text = drawdownText(openingBalance);
   const notice = balanceNotice(openingBalance, previousClosingBalance, month);
-  const payCycle = `Pay cycle ${points[0].label} – ${points[points.length - 1].label}`;
   const chartSummary = [
     `Area chart of ${text.title.toLowerCase()} from ${points[0].label} to ${points[points.length - 1].label}`,
     ...points.flatMap(p => p.milestones.map(m => `${describeMilestone(m)} on ${p.label}`)),
@@ -151,28 +151,14 @@ export function DrawdownChart({
     <ChartCard
       title={text.title}
       description={text.description}
-      takeaway={
-        lastKnown && {
-          headline: `${formatZar(Math.abs(left), 0)} ${left >= 0 ? text.aboveZero : text.belowZero} ${lastKnown.label}`,
-          note:
-            openingBalance === null
-              ? payCycle
-              : `Started at ${formatRand(openingBalance)}. ${payCycle}`,
-        }
-      }
+      period={`Pay cycle ${points[0].label} – ${points[points.length - 1].label}`}
     >
       <ChartFrame label={`${chartSummary}.`} height={280} config={chartConfig}>
         <AreaChart data={points} margin={{ ...CHART_MARGIN, top: 24 }}>
           <AreaGradient id={fillId} color="var(--color-remaining)" />
           <CartesianGrid vertical={false} />
           <XAxis dataKey="label" minTickGap={24} {...AXIS_PROPS} />
-          <YAxis
-            hide
-            domain={[
-              (dataMin: number) => Math.min(0, dataMin, openingBalance ?? 0),
-              (dataMax: number) => Math.max(0, dataMax, openingBalance ?? report.TotalIncome),
-            ]}
-          />
+          <YAxis tickFormatter={formatRandTick} {...VALUE_AXIS_PROPS} />
           <ChartTooltip
             content={({ active, payload }) => {
               const point = payload?.[0]?.payload as ChartPoint | undefined;
@@ -203,6 +189,7 @@ export function DrawdownChart({
           {openingBalance !== null && (
             <ReferenceLine
               y={openingBalance}
+              ifOverflow="extendDomain"
               {...REFERENCE_LINE_PROPS}
               label={{ value: 'Opening', position: 'insideBottomRight', ...REFERENCE_LABEL_STYLE }}
             />

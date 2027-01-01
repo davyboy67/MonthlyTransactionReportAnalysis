@@ -1,9 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
+import type { TablerIcon } from "@tabler/icons-react";
+import { Icon } from "../icon/Icon";
 import "./Tabs.css";
 
 interface Tab<T extends string> {
   id: T;
   label: string;
+  shortLabel: string;
+  icon: TablerIcon;
 }
 
 interface TabsProps<T extends string> {
@@ -68,7 +72,9 @@ export function Tabs<T extends string>({ tabs, activeTab, onTabChange }: TabsPro
             className={`tabs__tab${isActive ? " tabs__tab--active" : ""}`}
             onClick={() => onTabChange(tab.id)}
           >
-            {tab.label}
+            <Icon icon={tab.icon} size={22} className="tabs__icon" />
+            <span className="tabs__label">{tab.label}</span>
+            <span className="tabs__short-label">{tab.shortLabel}</span>
           </button>
         );
       })}

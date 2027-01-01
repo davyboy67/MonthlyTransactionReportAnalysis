@@ -49,7 +49,7 @@ export function BudgetTable({
               key={cat.category_id}
               displayName={categoryDisplayName(categoryDefinitions, cat.category_name)}
               amount={cat.amount}
-              actual={actuals?.[cat.category_name]}
+              actual={actuals && (actuals[cat.category_name] ?? 0)}
               readOnly={readOnly}
               onChange={(amount) => onChange(cat.category_id, amount)}
             />

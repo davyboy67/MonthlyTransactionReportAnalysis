@@ -11,8 +11,11 @@
   animation: fade-in var(--dur-base) var(--ease-standard);
 }
 
-.modal-panel {
+.modal-overlay > [role='dialog'] {
   width: min(26rem, 100%);
+}
+
+.modal-panel {
   padding: var(--space-6);
   box-shadow: var(--shadow-modal);
   animation: pop-in var(--dur-enter) var(--ease-out);
@@ -52,6 +55,7 @@
 
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-5);

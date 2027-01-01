@@ -37,3 +37,54 @@
 .tabs__tab--active {
   color: var(--text-primary);
 }
+
+.tabs__icon,
+.tabs__short-label {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 0;
+    height: var(--bottom-bar-height);
+    background-color: var(--surface-card);
+    border-top: 1px solid var(--border-hairline);
+  }
+
+  .tabs::after {
+    top: 0;
+    bottom: auto;
+  }
+
+  .tabs__tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    height: 100%;
+    padding: 0;
+    font-size: var(--text-2xs);
+  }
+
+  .tabs__icon,
+  .tabs__short-label {
+    display: block;
+  }
+
+  .tabs__label {
+    display: none;
+  }
+}
+
+/* A fixed bar would repeat over the content of every printed page. */
+@media print {
+  .tabs {
+    display: none;
+  }
+}

@@ -15,9 +15,9 @@ import {
   formatZar,
   formatPercent,
   formatMonthLabel,
-  formatMonthName,
   formatMonthShort,
   isSpendingCategory,
+  roundCents,
 } from '@transaction-report/shared';
 import type { IReportAnalysis } from '@transaction-report/shared';
 import {
@@ -35,11 +35,14 @@ import { AreaGradient } from '../../molecules/chartFrame/AreaGradient';
 import {
   AXIS_PROPS,
   CHART_MARGIN,
+  VALUE_AXIS_PROPS,
+  formatRandTick,
   REFERENCE_LABEL_STYLE,
   REFERENCE_LINE_PROPS,
   seriesAnimation,
   seriesColor,
 } from '../../molecules/chartFrame/chartDefaults';
+import { useCategoryName } from '../../../hooks/useCategoryName';
 import { useSvgId } from '../../../hooks/useSvgId';
 import './TrendAnalysisTab.css';
 
@@ -74,16 +77,6 @@ function stackRadius(index: number, count: number): [number, number, number, num
   return [top, top, bottom, bottom];
 }
 
-function trendBetween(
-  previous: number | null | undefined,
-  latest: number | null
-): 'up' | 'down' | undefined {
-  if (previous == null || latest === null || previous === latest) return undefined;
-  return latest > previous ? 'up' : 'down';
-}
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
 interface MonthTotals {
   month: string;
   income: number;
@@ -117,7 +110,7 @@ function RateChart({ data, dataKey, name, color, reference }: RateChartProps) {
         <AreaGradient id={fillId} color={seriesVar} />
         <CartesianGrid vertical={false} />
         <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
-        <YAxis hide domain={[0, 'auto']} />
+        <YAxis tickFormatter={fmtPercent} {...VALUE_AXIS_PROPS} />
         <ChartTooltip
           cursor={false}
           content={<ChartTooltipContent indicator="line" valueFormatter={fmtPercent} />}
@@ -146,6 +139,7 @@ export function TrendAnalysisTab() {
   const [reports, setReports] = useState<IReportAnalysis[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const categoryName = useCategoryName();
 
   useEffect(() => {
     setIsLoading(true);
@@ -173,7 +167,7 @@ export function TrendAnalysisTab() {
           income: r.TotalIncome,
           expenses: r.TotalExpenses,
           savings: r.TotalSavings,
-          net: r.TotalIncome - r.TotalExpenses,
+          net: roundCents(r.TotalIncome - r.TotalExpenses - r.TotalSavings),
           savingsRate: hasIncome ? ratePercent(r.TotalSavings, r.TotalIncome) : null,
           expenseRate: hasIncome ? ratePercent(r.TotalExpenses, r.TotalIncome) : null,
         };
@@ -182,15 +176,17 @@ export function TrendAnalysisTab() {
   );
 
   // Chart 3 — Top 5 expense categories stacked bar
-  const { top5Categories, top5Totals, categorySpendData } = useMemo(() => {
+  const { top5Categories, categorySpendData } = useMemo(() => {
     const totals = new Map<string, number>();
     reports.forEach(r =>
       r.CategorySummaries.filter(cs => isSpendingCategory(cs.CategoryName)).forEach(cs =>
         totals.set(cs.CategoryName, (totals.get(cs.CategoryName) ?? 0) + cs.TotalAmount)
       )
     );
-    const top5 = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const top5Names = top5.map(([name]) => name);
+    const top5Names = [...totals.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name]) => name);
 
     const data = reports.map((r, i) => {
       const row: Record<string, number | string> = { month: monthLabels[i] };
@@ -202,7 +198,6 @@ export function TrendAnalysisTab() {
 
     return {
       top5Categories: top5Names,
-      top5Totals: top5.map(([, total]) => total),
       categorySpendData: data,
     };
   }, [reports, monthLabels]);
@@ -210,9 +205,12 @@ export function TrendAnalysisTab() {
   const categoryConfig = useMemo<ChartConfig>(
     () =>
       Object.fromEntries(
-        top5Categories.map((cat, i) => [seriesKey(i), { label: cat, color: seriesColor(i) }])
+        top5Categories.map((cat, i) => [
+          seriesKey(i),
+          { label: categoryName(cat), color: seriesColor(i) },
+        ])
       ),
-    [top5Categories]
+    [top5Categories, categoryName]
   );
 
   if (isLoading) {
@@ -248,36 +246,6 @@ export function TrendAnalysisTab() {
     reports.length === 1
       ? monthYear(lastReport.Date)
       : `${monthYear(firstReport.Date)} – ${monthYear(lastReport.Date)}`;
-  const latestMonthName = formatMonthName(new Date(lastReport.Date).getMonth() + 1);
-
-  const latest = months[months.length - 1];
-  const previous = months.at(-2);
-  const noIncomeHeadline = `No income recorded in ${latestMonthName}`;
-
-  const rateHeadline =
-    latest.savingsRate === null
-      ? noIncomeHeadline
-      : latest.savingsRate >= SAVINGS_TARGET
-        ? `Saved ${latest.savingsRate}% of income in ${latestMonthName}, on target`
-        : `Saved ${latest.savingsRate}% of income in ${latestMonthName}, ${plural(
-            SAVINGS_TARGET - latest.savingsRate,
-            'point'
-          )} under target`;
-
-  const expenseRateHeadline =
-    latest.expenseRate === null
-      ? noIncomeHeadline
-      : latest.expenses > latest.income
-        ? `Spent ${latest.expenseRate}% of income in ${latestMonthName}, more than came in`
-        : `Spent ${latest.expenseRate}% of income in ${latestMonthName}`;
-
-  const coveredMonths = months.filter(m => m.net >= 0).length;
-  const coveredOfTotal = `${coveredMonths} of ${plural(months.length, 'month')}`;
-
-  const latestCashFlow =
-    latest.net === 0
-      ? `Broke even in ${latestMonthName}`
-      : `${fmtCurrency(Math.abs(latest.net))} ${latest.net > 0 ? 'surplus' : 'deficit'} in ${latestMonthName}`;
 
   const cashFlowData = months.map(({ month, net }) => {
     const kind = net < 0 ? 'deficit' : 'surplus';
@@ -290,11 +258,7 @@ export function TrendAnalysisTab() {
         <ChartCard
           title="Savings Rate"
           description="Percentage of income saved each month"
-          takeaway={{
-            headline: rateHeadline,
-            trend: trendBetween(previous?.savingsRate, latest.savingsRate),
-            note: period,
-          }}
+          period={period}
         >
           <RateChart
             data={months}
@@ -309,11 +273,7 @@ export function TrendAnalysisTab() {
           title="Expense Rate"
           description="Percentage of income spent each month"
           revealIndex={1}
-          takeaway={{
-            headline: expenseRateHeadline,
-            trend: trendBetween(previous?.expenseRate, latest.expenseRate),
-            note: period,
-          }}
+          period={period}
         >
           <RateChart
             data={months}
@@ -328,10 +288,7 @@ export function TrendAnalysisTab() {
           title="Net Position"
           description="Income, expenses and savings per month"
           wide
-          takeaway={{
-            headline: `Income covered expenses in ${coveredOfTotal}`,
-            note: period,
-          }}
+          period={period}
         >
           <ChartFrame
             height={240}
@@ -341,6 +298,7 @@ export function TrendAnalysisTab() {
             <BarChart data={months} margin={CHART_MARGIN} barGap={2}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
+              <YAxis tickFormatter={formatRandTick} {...VALUE_AXIS_PROPS} />
               <ChartTooltip content={<ChartTooltipContent valueFormatter={fmtCurrency} />} />
               <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
               <Bar dataKey="income" fill="var(--color-income)" radius={4} {...seriesAnimation()} />
@@ -354,27 +312,19 @@ export function TrendAnalysisTab() {
           title="Top 5 Spending Categories"
           description="Monthly breakdown of your biggest expense areas"
           wide
-          takeaway={
-            top5Categories.length > 0
-              ? {
-                  headline: `${top5Categories[0]} is your biggest expense, about ${fmtCurrency(
-                    top5Totals[0] / reports.length
-                  )} a month`,
-                  note: period,
-                }
-              : undefined
-          }
+          period={period}
         >
           <ChartFrame
             height={280}
             config={categoryConfig}
-            label={`Stacked bar chart of the top five spending categories per month: ${top5Categories.join(
-              ', '
-            )}.`}
+            label={`Stacked bar chart of the top five spending categories per month: ${top5Categories
+              .map(categoryName)
+              .join(', ')}.`}
           >
             <BarChart data={categorySpendData} margin={CHART_MARGIN}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
+              <YAxis tickFormatter={formatRandTick} {...VALUE_AXIS_PROPS} />
               <ChartTooltip content={<ChartTooltipContent valueFormatter={fmtCurrency} />} />
               <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
               {top5Categories.map((cat, i) => (
@@ -393,13 +343,9 @@ export function TrendAnalysisTab() {
 
         <ChartCard
           title="Monthly Cash Flow"
-          description="Income minus expenses each month; bars below the line are deficits"
+          description="Income minus expenses and savings each month"
           wide
-          takeaway={{
-            headline: `${latestCashFlow}; ${coveredOfTotal} without a deficit`,
-            trend: trendBetween(previous?.net, latest.net),
-            note: period,
-          }}
+          period={period}
         >
           <ChartFrame
             height={280}
@@ -411,6 +357,7 @@ export function TrendAnalysisTab() {
             <BarChart data={cashFlowData} margin={CHART_MARGIN}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="month" tickFormatter={shortMonth} {...AXIS_PROPS} />
+              <YAxis tickFormatter={formatRandTick} {...VALUE_AXIS_PROPS} />
               <ChartTooltip
                 content={
                   <ChartTooltipContent

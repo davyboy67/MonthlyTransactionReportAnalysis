@@ -38,7 +38,7 @@
 
 /* Lines the header and total up with the digits inside the inputs, not their border. */
 .budget-table__th--budget,
-.budget-table__total-value--budget {
+.budget-table__total-value.budget-table__total-value--budget {
   padding-right: calc(var(--space-4) + var(--space-3) + 1px);
 }
 
@@ -89,11 +89,11 @@
   .budget-table__th,
   .budget-table__total-label,
   .budget-table__total-value {
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
   }
 
   .budget-table__th--budget,
-  .budget-table__total-value--budget {
-    padding-right: calc(var(--space-3) + var(--space-2) + 1px);
+  .budget-table__total-value.budget-table__total-value--budget {
+    padding-right: calc(var(--space-2) + var(--space-2) + 1px);
   }
 }

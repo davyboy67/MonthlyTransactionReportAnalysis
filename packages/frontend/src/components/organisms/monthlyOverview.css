@@ -9,7 +9,7 @@
   min-width: 0;
 }
 
-.monthly-overview__net-label {
+.monthly-overview__income-label {
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-eyebrow);
@@ -17,7 +17,7 @@
   fill: var(--text-secondary);
 }
 
-.monthly-overview__net-value {
+.monthly-overview__income-value {
   font-family: var(--font-serif);
   font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
@@ -60,7 +60,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 1024px) {
+.monthly-overview__legend-share {
+  min-width: 2.75rem;
+  color: var(--text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1280px) {
   .monthly-overview {
     flex-direction: column;
     align-items: stretch;

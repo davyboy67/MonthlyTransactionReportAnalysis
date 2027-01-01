@@ -11,3 +11,5 @@ export interface CategoryBreakdownItem {
     name: string;
     expenditure: number;
 }
+
+export type EditState = 'clean' | 'unsaved' | 'saving';

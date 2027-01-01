@@ -37,14 +37,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.budget-row__input:hover:not(:read-only) {
+.budget-row__input:hover {
   border-color: var(--border-strong);
 }
 
-.budget-row__input:read-only {
-  background-color: var(--surface-sunken);
-  cursor: not-allowed;
-  color: var(--text-secondary);
+/* Keeps past amounts under the header, which lines up with the digits inside the inputs. */
+.budget-row__amount {
+  padding-right: calc(var(--space-3) + 1px);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .budget-row__actual,
@@ -100,12 +103,16 @@
   .budget-row__name,
   .budget-row__budget,
   .budget-row__actual {
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
   }
 
   .budget-row__input {
     width: 5.5rem;
     padding-inline: var(--space-2);
+  }
+
+  .budget-row__amount {
+    padding-right: calc(var(--space-2) + 1px);
   }
 
   .budget-row__actual[data-tone] {
@@ -117,5 +124,10 @@
     display: inline-flex;
     vertical-align: -2px;
     margin-right: var(--space-1);
+  }
+
+  /* The global max-width: 100% lets the column be sized without the icon, pushing the amount out. */
+  .budget-row__actual-flag svg {
+    max-width: none;
   }
 }
