@@ -6,6 +6,7 @@
 
 html {
   scroll-padding-top: 5rem; /* matches the sticky topbar height */
+  scroll-padding-bottom: calc(var(--space-4) + var(--bottom-bar-height));
   -webkit-text-size-adjust: 100%;
 }
 

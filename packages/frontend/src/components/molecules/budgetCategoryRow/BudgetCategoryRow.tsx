@@ -33,18 +33,21 @@ export function BudgetCategoryRow({
       </th>
 
       <td className="budget-row__budget">
-        <input
-          className="budget-row__input"
-          type="number"
-          inputMode="decimal"
-          autoComplete="off"
-          min={0}
-          step={1}
-          value={amount}
-          readOnly={readOnly}
-          aria-label={`Budget for ${displayName}`}
-          onChange={(e) => onChange(Math.max(0, Number(e.target.value)))}
-        />
+        {readOnly ? (
+          <span className="budget-row__amount">{formatZar(amount)}</span>
+        ) : (
+          <input
+            className="budget-row__input"
+            type="number"
+            inputMode="decimal"
+            autoComplete="off"
+            min={0}
+            step={1}
+            value={amount}
+            aria-label={`Budget for ${displayName}`}
+            onChange={(e) => onChange(Math.max(0, Number(e.target.value)))}
+          />
+        )}
       </td>
 
       <td className="budget-row__actual" data-tone={isOver ? "expenses" : undefined}>
@@ -63,7 +66,7 @@ export function BudgetCategoryRow({
       >
         {diff !== undefined
           ? `${diff >= 0 ? "+" : "-"}${formatZar(Math.abs(diff))}`
-          : <span className="budget-row__no-data">No data</span>}
+          : <span className="budget-row__no-data">{noBudgetSet ? "No budget set" : "No data"}</span>}
       </td>
 
       <td className="budget-row__bar">
@@ -81,7 +84,7 @@ export function BudgetCategoryRow({
             )}
           </div>
         ) : (
-          <span className="budget-row__no-data">No data</span>
+          <span className="budget-row__no-data">—</span>
         )}
       </td>
     </tr>

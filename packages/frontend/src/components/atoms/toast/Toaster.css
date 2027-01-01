@@ -1,7 +1,7 @@
 .toaster {
   position: fixed;
   right: var(--space-6);
-  bottom: var(--space-6);
+  bottom: calc(var(--space-6) + var(--bottom-bar-height));
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;

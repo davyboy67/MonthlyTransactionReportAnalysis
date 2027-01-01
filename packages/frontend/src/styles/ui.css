@@ -62,6 +62,7 @@
 .tab-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
@@ -73,9 +74,20 @@
   font-size: var(--text-sm);
 }
 
+.tab-state-block .btn {
+  margin-top: var(--space-4);
+}
+
 .tab-error-text {
   font-size: var(--text-sm);
   color: var(--data-expenses);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .tab-nav-btn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
 }
 
 @media (max-width: 768px) {

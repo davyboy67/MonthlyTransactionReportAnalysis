@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import type { CSSProperties } from 'react';
 import {
   apiClient,
+  categoryDisplayName,
   formatZar,
   formatMonthLabel,
   formatShortDate,
@@ -16,50 +17,76 @@ import { Select } from '../../atoms/select/Select';
 import { Tooltip } from '../../atoms/tooltip/Tooltip';
 import { Badge } from '../../atoms/badge/Badge';
 import { TableSkeleton } from '../../atoms/skeleton/Skeleton';
+import { showToast } from '../../atoms/toast/toastStore';
 import { MonthNav } from '../../molecules/monthNav/MonthNav';
 import type { MonthSelection } from '../../../hooks/useMonthSelection';
 import { Button } from '../../atoms/button/Button';
+import type { EditState } from '../../../types';
 import './TransactionsTab.css';
 
 interface TransactionsTabProps {
   selection: MonthSelection;
   onCategoriesSaved?: () => void;
+  onEditStateChange: (state: EditState) => void;
 }
 
-export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTabProps) {
+export function TransactionsTab({
+  selection,
+  onCategoriesSaved,
+  onEditStateChange,
+}: TransactionsTabProps) {
   const { month, year, isCurrentMonth } = selection;
   const [report, setReport] = useState<IReportAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pendingChanges, setPendingChanges] = useState<Map<number, string>>(new Map());
   const [categories, setCategories] = useState<CategoryDefinition[]>([]);
+  const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
 
-  const fetchReport = useCallback(async (m: number, y: number) => {
+  useEffect(() => {
+    setReport(null);
+  }, [month, year]);
+
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setError(null);
+    setLoadFailed(false);
     setPendingChanges(new Map());
-    try {
-      const res = await apiClient.getReportForMonth(m, y);
-      setReport(res.ReportAnalysis);
-    } catch {
-      setError('Failed to load transactions');
-      setReport(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
-  useEffect(() => {
-    fetchReport(month, year);
-  }, [month, year, fetchReport]);
+    apiClient
+      .getReportForMonth(month, year)
+      .then(res => {
+        if (!cancelled) setReport(res.ReportAnalysis);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLoadFailed(true);
+        setReport(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-  useEffect(() => {
+    return () => {
+      cancelled = true;
+    };
+  }, [month, year, reload]);
+
+  const loadCategories = useCallback(() => {
     apiClient
       .getCategories()
       .then(setCategories)
       .catch(() => setError('Failed to load categories'));
   }, []);
+
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
 
   const handleCategoryChange = (transaction: ITransaction, newCategory: string) => {
     if (transaction.id == null) return;
@@ -82,7 +109,22 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
     try {
       const updates = [...pendingChanges.entries()].map(([id, category]) => ({ id, category }));
       await apiClient.updateTransactionCategories(updates);
-      await fetchReport(month, year);
+      showToast('success', `${updates.length} change${updates.length !== 1 ? 's' : ''} saved`);
+      setReport(
+        current =>
+          current && {
+            ...current,
+            CategorySummaries: current.CategorySummaries.map(cs => ({
+              ...cs,
+              Transactions: cs.Transactions.map(t => ({
+                ...t,
+                Category: pendingChanges.get(t.id!) ?? t.Category,
+              })),
+            })),
+          }
+      );
+      setPendingChanges(new Map());
+      setReload(n => n + 1);
       onCategoriesSaved?.();
     } catch {
       setError('Failed to save changes');
@@ -91,13 +133,46 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
     }
   };
 
+  const handleRetry = () => {
+    setReload(n => n + 1);
+    loadCategories();
+  };
+
   const handleReset = () => {
     setPendingChanges(new Map());
+    setError(null);
   };
 
   const hasPendingChanges = pendingChanges.size > 0;
 
-  const allTransactions: ITransaction[] = report?.CategorySummaries.flatMap(cs => cs.Transactions) ?? [];
+  const editState = saving ? 'saving' : hasPendingChanges ? 'unsaved' : 'clean';
+
+  useEffect(() => {
+    onEditStateChange(editState);
+    return () => onEditStateChange('clean');
+  }, [editState, onEditStateChange]);
+
+  const clearFilters = () => {
+    setSearch('');
+    setCategoryFilter('');
+  };
+
+  const groups = (report?.CategorySummaries ?? []).filter(cs => cs.Transactions.length > 0);
+  const searchText = search.trim().toLowerCase();
+  const visibleGroups = groups
+    .filter(cs => !categoryFilter || cs.CategoryName === categoryFilter)
+    .map(cs => {
+      const transactions = cs.Transactions.filter(t =>
+        `${t.Description} ${t.Merchant ?? ''}`.toLowerCase().includes(searchText)
+      );
+      return {
+        category: cs.CategoryName,
+        name: categoryDisplayName(categories, cs.CategoryName),
+        transactions,
+        total: transactions.reduce((sum, t) => sum + t.Amount, 0),
+      };
+    })
+    .filter(group => group.transactions.length > 0);
   const longestCategoryName = Math.max(0, ...categories.map(cat => cat.displayName.length));
 
   return (
@@ -113,57 +188,75 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
           disableNext={isCurrentMonth}
         />
 
-        <div className="tab-actions">
-          {hasPendingChanges && (
-            <Badge tone="warning">
-              {pendingChanges.size} unsaved change{pendingChanges.size !== 1 ? 's' : ''}
-            </Badge>
-          )}
-          <Button
-            variant="ghost"
-            onClick={handleReset}
-            disabled={!hasPendingChanges || saving}
+        <div className="transactions-tab__filters">
+          <Select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={e => setCategoryFilter(e.target.value)}
           >
-            Reset
-          </Button>
-          <Button
-            onClick={handleSave}
-            disabled={!hasPendingChanges || saving}
-          >
-            {saving ? 'Saving…' : 'Save Changes'}
-          </Button>
+            <option value="">All categories</option>
+            {categories.map(cat => (
+              <option key={cat.name} value={cat.name}>
+                {cat.displayName}
+              </option>
+            ))}
+          </Select>
+          <input
+            type="search"
+            className="transactions-tab__search"
+            placeholder="Search descriptions"
+            aria-label="Search transactions by description"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
         </div>
       </Surface>
 
-      {error && (
+      {error && !hasPendingChanges && (
         <div className="transactions-tab__error" role="alert">
           {error}
         </div>
       )}
 
-      {loading ? (
+      {loading && !report ? (
         <Surface>
           <TableSkeleton rows={8} />
         </Surface>
-      ) : !report || allTransactions.length === 0 ? (
+      ) : loadFailed ? (
+        <Surface>
+          <div className="tab-state-block">
+            <p className="tab-error-text" role="alert">
+              Could not load this month's transactions. Check your connection and try again.
+            </p>
+            <Button onClick={handleRetry}>Try again</Button>
+          </div>
+        </Surface>
+      ) : groups.length === 0 ? (
         <Surface><div className="tab-state-block">
           No transactions found for {formatMonthLabel(month, year)}.
         </div></Surface>
+      ) : visibleGroups.length === 0 ? (
+        <Surface>
+          <div className="tab-state-block">
+            <p>No transactions match your search in {formatMonthLabel(month, year)}.</p>
+            <Button variant="ghost" onClick={clearFilters}>
+              Clear search and filter
+            </Button>
+          </div>
+        </Surface>
       ) : (
-        report.CategorySummaries
-          .filter(cs => cs.Transactions.length > 0)
-          .map(cs => (
-            <Surface key={cs.CategoryName} className="transactions-tab__group" reveal>
+        visibleGroups.map(group => (
+            <Surface key={group.category} className="transactions-tab__group" reveal>
               <div className="transactions-tab__group-header">
-                <span className="transactions-tab__group-name">{cs.CategoryName}</span>
-                <span className="transactions-tab__group-total">{formatZar(cs.TotalAmount)}</span>
+                <span className="transactions-tab__group-name">{group.name}</span>
+                <span className="transactions-tab__group-total">{formatZar(group.total)}</span>
               </div>
               <table className="transactions-tab__table">
                 {/* One table per category, so each needs its own accessible
                     name. Without this a screen reader announces several
                     identical "Date Description Amount Category" tables. */}
                 <caption className="visually-hidden">
-                  {cs.CategoryName} transactions, {formatZar(cs.TotalAmount)} total
+                  {group.name} transactions, {formatZar(group.total)} total
                 </caption>
                 <thead>
                   <tr>
@@ -174,7 +267,7 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
                   </tr>
                 </thead>
                 <tbody>
-                  {cs.Transactions.map((t, idx) => {
+                  {group.transactions.map((t, idx) => {
                     const transactionId = t.id;
                     const isPending = transactionId != null && pendingChanges.has(transactionId);
                     const currentCategory = (transactionId != null ? pendingChanges.get(transactionId) : undefined) ?? t.Category;
@@ -204,6 +297,27 @@ export function TransactionsTab({ selection, onCategoriesSaved }: TransactionsTa
               </table>
             </Surface>
           ))
+      )}
+
+      {hasPendingChanges && (
+        <Surface className="transactions-tab__save-bar">
+          <Badge tone="warning">
+            {pendingChanges.size} unsaved change{pendingChanges.size !== 1 ? 's' : ''}
+          </Badge>
+          {error && (
+            <span className="tab-error-text" role="alert">
+              {error}
+            </span>
+          )}
+          <div className="tab-actions">
+            <Button variant="ghost" onClick={handleReset} disabled={saving}>
+              Reset
+            </Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? 'Saving…' : 'Save Changes'}
+            </Button>
+          </div>
+        </Surface>
       )}
     </div>
   );

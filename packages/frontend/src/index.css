@@ -4,16 +4,3 @@
 @import './styles/base.css';
 @import './styles/ui.css';
 @import './styles/authCard.css';
-
-.dashboard-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40vh;
-  font-size: var(--text-base);
-  color: var(--text-secondary);
-}
-
-.dashboard-state--error {
-  color: var(--data-expenses);
-}

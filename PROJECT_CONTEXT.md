@@ -31,7 +31,7 @@ monthly email.
   (charts) + the account balance on each day of the pay cycle.
 - **Budgets:** per-category monthly targets vs actuals.
 - **Trend analysis:** metrics across recent months.
-- **Transactions tab:** list a month's transactions grouped by category; re-categorise and bulk-save.
+- **Transactions tab:** list a month's transactions grouped by category; search, filter, re-categorise and bulk-save.
 - **PDF reports:** server-rendered PDF of a monthly report (pdfkit + SVG charts) that compares the
   month with up to 6 earlier reports: headlines, KPIs against the average, account balance, top
   categories, biggest changes with the payments behind them, budget, recurring payments and income
@@ -318,8 +318,8 @@ signups start unconfirmed.
     `Button` (`primary` | `ghost` | `danger`), `Badge` (tone), `Icon` (Tabler, 1.5 stroke),
     `Select`, `Tooltip`, `Tabs`, `Modal`, `Skeleton`.
   - **Molecules:** `StatPill` (+ `WispyLines`, optional `hint`), `InfoTip`, `FloatingField`,
-    `AuthShell`, `MonthNav`, `ChartCard`/`ChartGrid`, `ChartFrame`, `ChartFooter`.
-  - **Adding a chart:** a `ChartCard` (title, description, `takeaway`, `wide`, `revealIndex`) around
+    `AuthShell`, `MonthNav`, `ChartCard`/`ChartGrid`, `ChartFrame`.
+  - **Adding a chart:** a `ChartCard` (title, description, `period`, `wide`, `revealIndex`) around
     a `ChartFrame` (label, height, shadcn `config`), with Recharts inside. Take margins, axis props,
     reference-line styling, `seriesColor`, `seriesAnimation` and `AreaGradient` from
     `molecules/chartFrame`; colours from the `--chart-*` tokens via the config.
@@ -593,7 +593,7 @@ clears the session on any 401.
   - **`balance_change` is the signed amount as the bank gave it.** `amount` is absolute and `type` follows the category, so neither survives a recategorisation.
   - **`balance_after` is stored but not shown anywhere yet.** CSVs are not kept, so it could not be added to past months later.
   - **A cycle's balances come from the whole file, not its `OPEN`/`CLOSE` records,** since a file can cover 90 days. Within one file, a cycle closes on the balance the next one opens with. Across separate uploads the two differ when a transaction posts after the earlier file was downloaded. It is then in neither month's report, so the chart says so when consecutive cycles disagree and asks for the earlier month to be uploaded again. Nothing is added to the earlier report automatically, because it may already have been emailed.
-  - **No opening balance means an estimate.** It is left out when the file does not add up (FNB: each row against the one before; Standard Bank: `OPEN` plus every row against `CLOSE`), which drops `balance_after` too, or when the file has no transaction on or before the cycle's first day. FNB prints 0 as the balance of purchases it has not processed yet and lists them first, so those rows skip the check and their balance is worked out. `balance_change` is always stored. The upload still succeeds, and the chart is labelled an estimate and says how to get the real balance.
+  - **No opening balance means an estimate.** It is left out when the file does not add up (FNB: each row against the one before; Standard Bank: `OPEN` plus every row against `CLOSE`), which drops `balance_after` too, or when the file has no transaction on or before the cycle's first day. FNB prints 0 as the balance of purchases it has not processed yet and lists them first, so those rows skip the check and their balance is worked out. `balance_change` is always stored. The upload still succeeds, and the chart is labelled an estimate.
   - **The line stops at the last transaction.** A file can end before the cycle does, so a balance is never carried forward to a day it is not known for. The estimate still runs to the end of a finished cycle.
   - **Standard Bank stays on CSV.** Its XLSX adds a balance per row, but adding up the CSV gives the same figures; the XLSX has text dates with the year on a separate row and would need a new library.
 - **Bank-style redesign** (2026-11-29). The goal was to look like a bank rather than a template.
@@ -602,8 +602,8 @@ clears the session on any 401.
   - **Data colours unchanged.** The income, expenses and savings colours are the same as before, so meaning carries over.
   - **Pills.** A stat is shown as a neutral pill, with thin strands in its data colour instead of a tinted fill.
   - **Icons.** Tabler at 1.5 stroke everywhere, through the `Icon` atom.
-  - **Charts.** They are shadcn's Recharts wrappers, with Tailwind added only for them and no preflight, so the rest of the app is untouched. They use one ink family in five shades (`--chart-1`…`--chart-5`) rather than the data colours, have no Y axis, and end with a takeaway line (`ChartFooter`). Series with free-text names (categories, merchants) get positional keys (`s0`…), because shadcn turns config keys into CSS variable names.
-  - **Motion.** Kept restrained: a scroll reveal, charts animating once in view, a press ring on clicks, a sliding tab underline, and a count-up on the four headline figures. All of it is off under `prefers-reduced-motion`.
+  - **Charts.** They are shadcn's Recharts wrappers, with Tailwind added only for them and no preflight, so the rest of the app is untouched. They use one ink family in five shades (`--chart-1`…`--chart-5`) rather than the data colours, show short rand or percent steps on the value axis (`VALUE_AXIS_PROPS`), and carry no written conclusions: only the dates a chart covers go under it (`period`). Series with free-text names (categories, merchants) get positional keys (`s0`…), because shadcn turns config keys into CSS variable names.
+  - **Motion.** Kept restrained: a scroll reveal, charts animating once in view, a press ring on clicks and a sliding tab underline. All of it is off under `prefers-reduced-motion`.
   - **Login.** A centred white card on a dark page, with a portrait photo anchored at full height on wide screens so it is never upscaled. "Remember my email" stores only the email, in `localStorage['remembered-email']`.
 
 ---
@@ -736,8 +736,8 @@ clears the session on any 401.
 - [x] **Trend Analysis changes** (decided 2026-11-29; build on a branch after the redesign, in
       `organisms/trendAnalysisTab/TrendAnalysisTab.tsx`):
       - **Replace Recurring Transactions with Monthly Cash Flow.** Each month's net surplus or
-        deficit, `TotalIncome − TotalExpenses` (the same Net as the Overview donut, which leaves out
-        money moved to savings), as bars above and below a zero line, with surplus and deficit in
+        deficit, `TotalIncome − TotalExpenses − TotalSavings` (the same figure as the Overview
+        headline), as bars above and below a zero line, with surplus and deficit in
         different ink shades. Same months as the rest of the tab (up to 12). The recurring chart
         goes because recurring payments are flat by nature, so on real data it only drew straight
         lines. Remove its `recurringMerchants` / `recurringData` / `recurringConfig` code, but keep
@@ -747,8 +747,8 @@ clears the session on any 401.
         let it, since that is the point of the chart.
       - **New order:** Savings Rate and Expense Rate side by side, then Net Position at full width
         (it loses its partner), Top 5 Spending Categories, and Monthly Cash Flow last.
-      - Follow the redesign's chart conventions (§11): ink shades `--chart-1`…`--chart-5`, no Y
-        axis, `ChartFrame` for the scroll reveal, and a `ChartFooter` takeaway line.
+      - Follow the redesign's chart conventions (§11): ink shades `--chart-1`…`--chart-5`, and
+        `ChartFrame` for the scroll reveal.
 
 ---
 

@@ -13,6 +13,50 @@
   border-radius: var(--radius-sm);
 }
 
+.transactions-tab__filters {
+  flex: 1 1 24rem;
+  display: flex;
+  gap: var(--space-3);
+  max-width: 36rem;
+  margin-left: auto;
+}
+
+.transactions-tab__filters .select {
+  flex: 0 0 13rem;
+}
+
+.transactions-tab__search {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+
+.transactions-tab__save-bar {
+  position: sticky;
+  bottom: calc(var(--space-4) + var(--bottom-bar-height));
+  z-index: var(--z-raised);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-md);
+}
+
+/* Without this, tabbing can land on a dropdown hidden behind the save bar. */
+html:has(.transactions-tab__save-bar) {
+  scroll-padding-bottom: calc(10rem + var(--bottom-bar-height));
+}
+
+html:has(.transactions-tab__save-bar) .toaster {
+  bottom: calc(8.5rem + var(--bottom-bar-height));
+}
+
 /* Category group */
 
 .transactions-tab__group {
@@ -124,7 +168,30 @@
   background-color: var(--data-warning-soft);
 }
 
+@media (max-width: 768px) {
+  .transactions-tab__filters {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .transactions-tab__save-bar .tab-actions {
+    width: auto;
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 640px) {
+  .transactions-tab__filters {
+    flex-wrap: wrap;
+  }
+
+  .transactions-tab__filters .select,
+  .transactions-tab__search {
+    flex: 1 1 100%;
+  }
+
   .transactions-tab__group-header {
     padding: var(--space-3) var(--space-4);
   }

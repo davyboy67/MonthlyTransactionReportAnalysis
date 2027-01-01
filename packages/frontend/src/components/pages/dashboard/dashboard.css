@@ -183,19 +183,17 @@
 }
 
 @media (max-width: 768px) {
+  :root {
+    --bottom-bar-height: 3.75rem;
+  }
+
+  .dashboard {
+    padding-bottom: calc(var(--space-4) + var(--bottom-bar-height));
+  }
+
   .dashboard__topbar {
     grid-template-columns: 1fr auto;
     gap: var(--space-2);
-  }
-
-  .dashboard__wordmark {
-    display: none;
-  }
-
-  .dashboard__topbar .tabs {
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
 
   .dashboard__account {

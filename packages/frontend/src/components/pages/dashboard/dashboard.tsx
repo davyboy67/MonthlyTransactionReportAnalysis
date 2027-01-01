@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   apiClient,
   formatMonthLabel,
   getIncomeSources,
   getTopCategories,
+  isSpendingCategory,
   toApiError,
 } from '@transaction-report/shared';
 import type { Bank, CyclePayDays, IReportAnalysis, UserProfile } from '@transaction-report/shared';
-import type { CategoryBreakdownItem, IMonthlySummary } from '../../../types';
+import type { CategoryBreakdownItem, EditState, IMonthlySummary } from '../../../types';
 import { CategorySummary } from '../../organisms/categorySummary';
 import { MonthlyOverview } from '../../organisms/monthlyOverview';
 import { TopCategories } from '../../organisms/topCategories/TopCategories';
@@ -18,36 +19,56 @@ import { MetricCards } from '../../molecules/metricComponents/MetricCards';
 import { ChartGrid } from '../../molecules/chartCard/ChartCard';
 import { Tabs } from '../../atoms/tabs/Tabs';
 import { Surface } from '../../atoms/surface/Surface';
+import { AuthShell } from '../../molecules/authShell/AuthShell';
 import { MonthNav } from '../../molecules/monthNav/MonthNav';
 import { PayDayDialog } from '../../molecules/payDayDialog/PayDayDialog';
 import { SettingsDialog } from '../../molecules/settingsDialog/SettingsDialog';
 import { DeleteAccountDialog } from '../../molecules/deleteAccountDialog/DeleteAccountDialog';
 import { FeedbackDialog } from '../../molecules/feedbackDialog/FeedbackDialog';
 import { Toaster } from '../../atoms/toast/Toaster';
+import { useCategoryName } from '../../../hooks/useCategoryName';
+import { useInitialMonth } from '../../../hooks/useInitialMonth';
 import { useMonthSelection } from '../../../hooks/useMonthSelection';
+import type { MonthYear } from '../../../hooks/useMonthSelection';
 import { BudgetTab } from '../../organisms/budgetTab/BudgetTab';
 import { TrendAnalysisTab } from '../../organisms/trendAnalysisTab/TrendAnalysisTab';
 import { TransactionsTab } from '../../organisms/transactionsTab/TransactionsTab';
 import {
   IconChevronDown,
+  IconLayoutDashboard,
+  IconListDetails,
   IconLogout,
   IconMail,
   IconMessageCircle,
   IconSettings,
   IconTrash,
+  IconTrendingUp,
+  IconWallet,
 } from '@tabler/icons-react';
+import type { TablerIcon } from '@tabler/icons-react';
 import { Icon } from '../../atoms/icon/Icon';
 import { MetricRowSkeleton, ChartSkeleton } from '../../atoms/skeleton/Skeleton';
 import { Button } from '../../atoms/button/Button';
+import { Modal } from '../../atoms/modal/Modal';
 import './dashboard.css';
 
 type ActiveTab = 'overview' | 'budgets' | 'trends' | 'transactions';
 
-const DASHBOARD_TABS: Array<{ id: ActiveTab; label: string }> = [
-  { id: 'overview', label: 'Report Overview' },
-  { id: 'budgets', label: 'Budgets' },
-  { id: 'trends', label: 'Trend Analysis' },
-  { id: 'transactions', label: 'Transactions' },
+const DASHBOARD_TABS: Array<{
+  id: ActiveTab;
+  label: string;
+  shortLabel: string;
+  icon: TablerIcon;
+}> = [
+  { id: 'overview', label: 'Report Overview', shortLabel: 'Overview', icon: IconLayoutDashboard },
+  { id: 'budgets', label: 'Budgets', shortLabel: 'Budgets', icon: IconWallet },
+  { id: 'trends', label: 'Trend Analysis', shortLabel: 'Trends', icon: IconTrendingUp },
+  {
+    id: 'transactions',
+    label: 'Transactions',
+    shortLabel: 'Transactions',
+    icon: IconListDetails,
+  },
 ];
 
 interface DashboardProps {
@@ -55,8 +76,27 @@ interface DashboardProps {
   onProfileChanged: () => void;
 }
 
-export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
-  const selection = useMonthSelection();
+export function Dashboard(props: DashboardProps) {
+  const initialMonth = useInitialMonth();
+
+  if (!initialMonth) {
+    return (
+      <AuthShell>
+        <p className="auth-card__subtitle">Loading your report…</p>
+      </AuthShell>
+    );
+  }
+
+  return <DashboardContent {...props} initialMonth={initialMonth} />;
+}
+
+function DashboardContent({
+  profile,
+  onProfileChanged,
+  initialMonth,
+}: DashboardProps & { initialMonth: MonthYear }) {
+  const selection = useMonthSelection(initialMonth);
+  const categoryName = useCategoryName();
   const { month: selectedMonth, year: selectedYear, isCurrentMonth: isOnCurrentMonth } = selection;
 
   const [reportAnalysis, setReportAnalysis] = useState<IReportAnalysis | null>(null);
@@ -77,9 +117,13 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   const [pending, setPending] = useState<{ file: File; payDays: CyclePayDays | null } | null>(
     null
   );
+  const uploadRequest = useRef(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // Bumped when a tab mutates the month's transactions, so the report below refetches.
   const [reportRefresh, setReportRefresh] = useState(0);
+  const [editState, setEditState] = useState<EditState>('clean');
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  const closeLeaveDialog = useCallback(() => setPendingLeave(null), []);
   const accountRef = useRef<HTMLDivElement>(null);
   // Outlives the menu items, so it is where focus returns when a dialog closes.
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -101,10 +145,24 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   }, [menuOpen]);
 
   useEffect(() => {
+    if (editState === 'clean') return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [editState]);
+
+  useEffect(() => {
+    if (!pendingLeave || editState !== 'clean') return;
+    setPendingLeave(null);
+    pendingLeave();
+  }, [pendingLeave, editState]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
     setUploadError(null);
+    uploadRequest.current++;
 
     apiClient
       .getReportForMonth(selectedMonth, selectedYear)
@@ -117,7 +175,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       .catch(() => {
         if (!cancelled) {
           setReportAnalysis(null);
-          setError(null); // no report for month is not an error
+          setError("Could not load this month's report. Check your connection and try again.");
         }
       })
       .finally(() => {
@@ -130,11 +188,13 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   }, [selectedMonth, selectedYear, reportRefresh]);
 
   const handleFileSelected = async (file: File) => {
+    const request = ++uploadRequest.current;
     setUploadError(null);
     try {
       const payDays = await apiClient.getPayDays(selectedMonth, selectedYear);
-      setPending({ file, payDays });
+      if (request === uploadRequest.current) setPending({ file, payDays });
     } catch {
+      if (request !== uploadRequest.current) return;
       setUploadError("Could not load this month's pay dates. Refresh the page and try again.");
     }
   };
@@ -195,6 +255,24 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   const emailResultForMonth =
     emailResult?.month === selectedMonth && emailResult.year === selectedYear ? emailResult : null;
 
+  const guardLeave = (action: () => void) => {
+    if (editState === 'clean') action();
+    else setPendingLeave(() => action);
+  };
+
+  const handleTabChange = (tab: ActiveTab) => {
+    if (tab === activeTab) return;
+    guardLeave(() => {
+      uploadRequest.current++;
+      setActiveTab(tab);
+    });
+  };
+
+  const guardedSelection = {
+    ...selection,
+    navigate: (delta: number) => guardLeave(() => selection.navigate(delta)),
+  };
+
   const renderMonthNav = () => (
     <Surface className="dashboard__month-nav">
       <MonthNav
@@ -239,7 +317,19 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
     }
 
     if (error) {
-      return <div className="dashboard-state dashboard-state--error" role="alert">{error}</div>;
+      return (
+        <>
+          {renderMonthNav()}
+          <Surface>
+            <div className="tab-state-block">
+              <p className="tab-error-text" role="alert">
+                {error}
+              </p>
+              <Button onClick={() => setReportRefresh(n => n + 1)}>Try again</Button>
+            </div>
+          </Surface>
+        </>
+      );
     }
 
     if (!reportAnalysis) {
@@ -273,18 +363,27 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
 
     const categorySummaries: CategoryBreakdownItem[] =
       reportAnalysis.CategorySummaries?.filter(
-        summary => summary.CategoryName !== 'Income'
+        summary => isSpendingCategory(summary.CategoryName)
       ).map(summary => ({
-        name: summary.CategoryName,
+        name: categoryName(summary.CategoryName),
         expenditure: summary.TotalAmount,
       })) || [];
 
-    const topCategories = getTopCategories(reportAnalysis.CategorySummaries ?? []);
+    const topCategories = getTopCategories(reportAnalysis.CategorySummaries ?? []).map(
+      category => ({ ...category, categoryName: categoryName(category.categoryName) })
+    );
     const incomeSources = getIncomeSources(reportAnalysis.CategorySummaries ?? []);
 
     return (
       <>
         {renderMonthNav()}
+
+        <MetricCards
+          totalIncome={reportAnalysis.TotalIncome}
+          totalExpenses={reportAnalysis.TotalExpenses}
+          totalSavings={reportAnalysis.TotalSavings}
+          closingBalance={reportAnalysis.ClosingBalance ?? null}
+        />
 
         <Surface className="dashboard__upload">
           <p className="dashboard__upload-title">
@@ -298,16 +397,9 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
             )}
         </Surface>
 
-        <MetricCards
-          totalIncome={reportAnalysis.TotalIncome}
-          totalExpenses={reportAnalysis.TotalExpenses}
-          totalSavings={reportAnalysis.TotalSavings}
-          closingBalance={reportAnalysis.ClosingBalance ?? null}
-        />
-
         <ChartGrid>
           <MonthlyOverview summary={monthlySummary} />
-          <CategorySummary summaries={categorySummaries} month={monthlySummary.month} revealIndex={1} />
+          <CategorySummary summaries={categorySummaries} revealIndex={1} />
         </ChartGrid>
 
         <DrawdownChart
@@ -325,15 +417,22 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
   };
 
   const renderBudgetsTab = () => (
-    <BudgetTab selection={selection} reportAnalysis={reportAnalysis ?? undefined} />
+    <BudgetTab
+      selection={guardedSelection}
+      reportAnalysis={reportAnalysis ?? undefined}
+      reportFailed={error !== null}
+      onRetryReport={() => setReportRefresh(n => n + 1)}
+      onEditStateChange={setEditState}
+    />
   );
 
   const renderTrendsTab = () => <TrendAnalysisTab />;
 
   const renderTransactionsTab = () => (
     <TransactionsTab
-      selection={selection}
+      selection={guardedSelection}
       onCategoriesSaved={() => setReportRefresh(n => n + 1)}
+      onEditStateChange={setEditState}
     />
   );
 
@@ -345,7 +444,7 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
       <main className="dashboard" id="main">
         <div className="dashboard__topbar">
           <span className="dashboard__wordmark">BudgetWise</span>
-          <Tabs tabs={DASHBOARD_TABS} activeTab={activeTab} onTabChange={setActiveTab} />
+          <Tabs tabs={DASHBOARD_TABS} activeTab={activeTab} onTabChange={handleTabChange} />
           <div className="dashboard__account" ref={accountRef}>
             {profile && (
               <button
@@ -389,7 +488,13 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
                     Send feedback
                   </button>
                 )}
-                <button onClick={() => apiClient.logout()}>
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    accountButtonRef.current?.focus();
+                    guardLeave(() => apiClient.logout());
+                  }}
+                >
                   <Icon icon={IconLogout} />
                   Log out
                 </button>
@@ -433,9 +538,31 @@ export function Dashboard({ profile, onProfileChanged }: DashboardProps) {
             year={selectedYear}
             fileName={pending.file.name}
             initial={pending.payDays}
+            replacesReport={reportAnalysis !== null}
             onConfirm={handleConfirmUpload}
             onCancel={() => setPending(null)}
           />
+        )}
+
+        {pendingLeave && editState !== 'clean' && (
+          <Modal
+            title={editState === 'saving' ? 'Saving your changes' : 'Leave without saving?'}
+            onClose={closeLeaveDialog}
+          >
+            <p className="modal-note">
+              {editState === 'saving'
+                ? 'You will move on as soon as they are saved.'
+                : 'Your unsaved changes will be lost.'}
+            </p>
+            <div className="modal-actions">
+              <Button variant="ghost" onClick={closeLeaveDialog}>
+                Keep editing
+              </Button>
+              {editState === 'unsaved' && (
+                <Button onClick={() => setEditState('clean')}>Leave without saving</Button>
+              )}
+            </div>
+          </Modal>
         )}
 
         {showDeleteAccount && (
