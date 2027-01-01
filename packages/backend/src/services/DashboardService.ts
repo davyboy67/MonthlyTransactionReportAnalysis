@@ -40,7 +40,7 @@ export interface IDashboardService {
   updateTransactionCategories(
     userId: number,
     updates: Array<{ id: number; category: string }>
-  ): Promise<void>;
+  ): Promise<number>;
   getPayDays(userId: number, month: number, year: number): Promise<CyclePayDays | null>;
   getCategories(): Promise<CategoryDefinition[]>;
 }
@@ -91,7 +91,7 @@ export class DashboardService implements IDashboardService {
   async updateTransactionCategories(
     userId: number,
     updates: Array<{ id: number; category: string }>
-  ): Promise<void> {
+  ): Promise<number> {
     const rows = await this.dashboardRepository.getTransactionsByIds(
       userId,
       updates.map(u => u.id)
@@ -116,10 +116,11 @@ export class DashboardService implements IDashboardService {
     }
 
     if (applied.length === 0) {
-      return;
+      return 0;
     }
 
     await this.dashboardRepository.updateTransactionCategories(userId, applied, [...reportIds]);
+    return applied.length;
   }
 
   async getPayDays(userId: number, month: number, year: number): Promise<CyclePayDays | null> {

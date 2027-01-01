@@ -124,15 +124,18 @@ describe('Dashboard API Routes', () => {
 
   describe('PUT /UpdateTransactionCategories', () => {
     it('should update categories scoped to the authed user', async () => {
-      mockService.updateTransactionCategories.mockResolvedValue();
-      const updates = [{ id: 1, category: 'Groceries' }];
+      mockService.updateTransactionCategories.mockResolvedValue(1);
+      const updates = [
+        { id: 1, category: 'Groceries' },
+        { id: 99, category: 'Groceries' },
+      ];
 
       const response = await request(app)
         .put('/api/v1/UpdateTransactionCategories')
         .send({ updates });
 
       expect(response.status).toBe(200);
-      expect(response.body.success).toBe(true);
+      expect(response.body).toEqual({ success: true, updated: 1 });
       expect(mockService.updateTransactionCategories).toHaveBeenCalledWith(USER_ID, updates);
     });
 

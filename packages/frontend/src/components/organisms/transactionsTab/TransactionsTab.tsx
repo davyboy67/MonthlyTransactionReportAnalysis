@@ -108,8 +108,15 @@ export function TransactionsTab({
     setError(null);
     try {
       const updates = [...pendingChanges.entries()].map(([id, category]) => ({ id, category }));
-      await apiClient.updateTransactionCategories(updates);
-      showToast('success', `${updates.length} change${updates.length !== 1 ? 's' : ''} saved`);
+      const saved = await apiClient.updateTransactionCategories(updates);
+      if (saved === updates.length) {
+        showToast('success', `${saved} change${saved !== 1 ? 's' : ''} saved`);
+      } else {
+        showToast(
+          'error',
+          `${saved} of ${updates.length} changes saved. This month's transactions were replaced after you opened them, so make the other changes again.`
+        );
+      }
       setReport(
         current =>
           current && {

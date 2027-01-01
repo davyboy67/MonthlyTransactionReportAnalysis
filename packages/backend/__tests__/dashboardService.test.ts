@@ -123,9 +123,23 @@ describe('DashboardService', () => {
     it('should ignore ids that do not belong to the user', async () => {
       mockRepository.getTransactionsByIds.mockResolvedValue([]);
 
-      await service.updateTransactionCategories(USER_ID, [{ id: 99, category: 'Groceries' }]);
+      const updated = await service.updateTransactionCategories(USER_ID, [
+        { id: 99, category: 'Groceries' },
+      ]);
 
+      expect(updated).toBe(0);
       expect(mockRepository.updateTransactionCategories).not.toHaveBeenCalled();
+    });
+
+    it('should count only the updates it applied', async () => {
+      mockRepository.getTransactionsByIds.mockResolvedValue([row(TransactionType.Expense)]);
+
+      const updated = await service.updateTransactionCategories(USER_ID, [
+        { id: 1, category: 'Groceries' },
+        { id: 99, category: 'Groceries' },
+      ]);
+
+      expect(updated).toBe(1);
     });
 
     // The tiles sum by type while the breakdown groups by category, so both have to move.

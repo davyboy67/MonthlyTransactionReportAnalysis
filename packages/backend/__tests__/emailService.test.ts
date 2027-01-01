@@ -1,4 +1,4 @@
-import { sendPasswordResetEmail } from '../src/services/EmailService';
+import { sendPasswordResetEmail, sendReportEmail } from '../src/services/EmailService';
 
 const mockSend = jest.fn();
 
@@ -31,6 +31,14 @@ describe('EmailService', () => {
     expect(Buffer.from(input.Content.Raw.Data).toString()).toContain(
       `From: Transaction Report <${SENDER_ADDRESS}>`
     );
+  });
+
+  it('should escape the first name in the report email', async () => {
+    await sendReportEmail('sam@example.com', '<b>Sam</b>', 8, 2026, Buffer.from('%PDF'));
+
+    const { input } = mockSend.mock.calls[0][0];
+    const unwrapped = Buffer.from(input.Content.Raw.Data).toString().replace(/=\r?\n/g, '');
+    expect(unwrapped).toContain('Hi &lt;b&gt;Sam&lt;/b&gt;,');
   });
 
   it('should send nothing when SENDER_ADDRESS is not configured', async () => {

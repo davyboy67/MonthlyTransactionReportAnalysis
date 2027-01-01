@@ -163,7 +163,7 @@ export async function sendReportEmail(
 <!DOCTYPE html>
 <html>
 <body style="font-family:Arial,Helvetica,sans-serif;color:${t.textPrimary};max-width:560px;margin:0 auto;padding:24px;background-color:${t.surfacePage}">
-  <h2 style="color:${t.textPrimary};margin-bottom:8px">Hi ${firstName},</h2>
+  <h2 style="color:${t.textPrimary};margin-bottom:8px">Hi ${escapeHtml(firstName)},</h2>
   <p style="color:${t.textSecondary};margin-top:0">Your <strong>${label}</strong> financial report is attached.</p>
   <hr style="border:none;border-top:1px solid ${t.borderHairline};margin:24px 0">
   <p style="font-size:12px;color:${t.textTertiary}">This report was generated automatically by Transaction Report.</p>

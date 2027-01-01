@@ -94,8 +94,8 @@ export function createDashboardRouter(dashboardService: IDashboardService): Rout
       if (updates.some(u => !validCategories.has(u.category))) {
         return res.status(400).json({ error: 'unknown category' });
       }
-      await dashboardService.updateTransactionCategories(req.userId, updates);
-      res.json({ success: true });
+      const updated = await dashboardService.updateTransactionCategories(req.userId, updates);
+      res.json({ success: true, updated });
     } catch (error) {
       console.error('Error updating transaction categories:', error);
       res.status(500).json({ error: 'Internal server error' });

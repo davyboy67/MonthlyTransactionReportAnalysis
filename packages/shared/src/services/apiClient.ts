@@ -290,9 +290,10 @@ export const apiClient = {
   },
   updateTransactionCategories: async (
     updates: Array<{ id: number; category: string }>
-  ): Promise<void> => {
+  ): Promise<number> => {
     try {
-      await api.put(`/UpdateTransactionCategories`, { updates });
+      const response = await api.put(`/UpdateTransactionCategories`, { updates });
+      return response.data.updated;
     } catch (error) {
       console.error('Error updating transaction categories:', error);
       throw error;
